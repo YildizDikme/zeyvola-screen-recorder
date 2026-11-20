@@ -524,4 +524,5 @@ export const EN: Record<string, string> = {
   "Zeyvola açılamadı": "Zeyvola could not start",
   "Başlatılırken bir hata oluştu:\n{detail}\n\nAyrıntılar şu klasördeki günlükte: {dir}": "Something went wrong while starting:\n{detail}\n\nDetails are in the log in this folder: {dir}",
   "Başlatılırken bir hata oluştu:\n{detail}": "Something went wrong while starting:\n{detail}",
+  "Kaynak bulunamadı. Linux'ta ekran paylaşımı için xdg-desktop-portal ve PipeWire gerekir; açılan paylaşım penceresinde ekranı seçin, ardından listeyi yenileyin.": "No sources found. On Linux, screen sharing needs xdg-desktop-portal and PipeWire; choose the screen in the sharing dialog that opens, then refresh the list.",
 };
