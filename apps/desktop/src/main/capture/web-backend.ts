@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync } from 'node:fs';
 import { open, readFile, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
-import { desktopCapturer, screen, type BrowserWindow, type DesktopCapturerSource, type IpcMainInvokeEvent } from 'electron';
+import { desktopCapturer, screen, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { MediaSource, SourceKind } from '@zeyvola/project-model';
 import { msToTicks } from '@zeyvola/timing';
 import { displayAspectFor } from '../../shared/display-frame';
@@ -15,6 +15,7 @@ import type { ProbedFile } from './helper-client';
 import { InputHelper, inputHelperArgs, inputHelperAvailable, inputHelperPath, windowIdOf, type PointerEvent, type WindowBoundsEvent } from './input-helper';
 import { parseSessionLog, SESSION_FILE } from './recovery';
 import { nowMs, SessionClock } from './session-clock';
+import { findMatchingSource, isPortalSourceId, sourceTypesFor } from './sources';
 import { RecorderCrash, type BackendResult, type BackendStartArgs, type CaptureBackend } from './types';
 import { probeWebmFolder } from './webm-probe';
 
@@ -35,53 +36,6 @@ interface OpenFile {
 }
 
 type TrackMeta = { firstFrameMs: number | null; width?: number; height?: number; fps?: number; sampleRate?: number; channels?: number };
-
-/**
- * Linux (portal/PipeWire): Chromium opens one portal session per source type, and a second
- * session cancels the first, so the picker closes by itself. Ask for screens only there.
- */
-export const SOURCE_TYPES: ('screen' | 'window')[] = process.platform === 'linux' ? ['screen'] : ['screen', 'window'];
-
-/**
- * Matches a selected source against available desktop capturer sources.
- * On Linux (Wayland / PipeWire portal), Chromium generates IDs like "screen:<session>:<stream>:s"
- * or "window:<session>:<id>:w" where the session counter increments with each getSources call
- * (e.g. "screen:1:0:s" during listSources, "screen:2:0:s" during doPrepare).
- */
-export function findMatchingSource(
-  sources: DesktopCapturerSource[],
-  target: { kind: string; sourceId: string; displayId?: string; label?: string },
-): DesktopCapturerSource | undefined {
-  // 1. Direct ID match (macOS, Windows, X11)
-  const exact = sources.find((s) => s.id === target.sourceId);
-  if (exact) return exact;
-
-  // 2. Normalized session index match for Linux portal
-  const normalize = (id: string) => id.replace(/^(screen|window):\d+(:.*)$/, '$1:*$2');
-  const targetNorm = normalize(target.sourceId);
-  const normalizedMatch = sources.find((s) => normalize(s.id) === targetNorm);
-  if (normalizedMatch) return normalizedMatch;
-
-  // 3. Match by displayId if present
-  if (target.displayId) {
-    const byDisplay = sources.find((s) => s.display_id === target.displayId);
-    if (byDisplay) return byDisplay;
-  }
-
-  // 4. Match by label / name
-  if (target.label) {
-    const byLabel = sources.find((s) => s.name === target.label);
-    if (byLabel) return byLabel;
-  }
-
-  // 5. Fallback by kind (display/region -> screen source; window -> window source)
-  const isScreen = target.kind === 'display' || target.kind === 'region';
-  const byKind = sources.find((s) => (isScreen ? s.id.startsWith('screen:') : s.id.startsWith('window:')));
-  if (byKind) return byKind;
-
-  // 6. Last resort fallback
-  return sources[0];
-}
 
 const EXT: Record<string, string> = { mp4: 'mp4', webm: 'webm', 'x-matroska': 'mkv' };
 
@@ -172,10 +126,16 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
     this.args = args;
     this.markers = [];
     await step(this.startInput(args, generation));
-    const sources = await step(desktopCapturer.getSources({ types: SOURCE_TYPES, thumbnailSize: { width: 0, height: 0 } }));
-    const src = findMatchingSource(sources, args.config.target);
+    const t = args.config.target;
+    // Linux under Wayland: the source was picked in the desktop portal's dialog when the list was
+    // made. Chromium keeps that choice under this id (with the portal's restore token when it gives
+    // one), so recording it needs no second dialog; asking for the list again would open the dialog
+    // again and give a new id. If the portal cannot restore the choice it asks the person again.
+    // Everywhere else the source is looked up again and must still be exactly the one picked.
+    const src = isPortalSourceId(t.sourceId)
+      ? { id: t.sourceId, name: t.label }
+      : findMatchingSource(await step(desktopCapturer.getSources({ types: sourceTypesFor(), thumbnailSize: { width: 0, height: 0 } })), t);
     if (!src) throw new Error(tm("Seçilen kaynak artık mevcut değil."));
-    args.config.target.sourceId = src.id;
     const win = this.openWindow();
     const gone = this.gone!;
     const loopback = args.config.systemAudio && process.platform === 'win32';
@@ -289,7 +249,10 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
     this.clock.start(startedAt);
     const t = args.config.target;
     // A window is followed through the helper's reports; without them its cursor log cannot be placed.
-    const area = t.kind !== 'window' ? new BoundsTimeline(args.targetBounds) : this.input && this.windowArea?.known ? this.windowArea : null;
+    // A portal source (Wayland) has no cursor log: apps there see the pointer only over their own
+    // windows, and which display the person picked in the portal's dialog is not known.
+    const area = isPortalSourceId(t.sourceId) ? null
+      : t.kind !== 'window' ? new BoundsTimeline(args.targetBounds) : this.input && this.windowArea?.known ? this.windowArea : null;
     if (area) {
       this.tracker = new CursorTracker(this.clock, area);
       this.tracker.start(join(args.outDir, 'cursor.jsonl'));
