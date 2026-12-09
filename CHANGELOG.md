@@ -12,11 +12,14 @@ Pedro Zau'nun Linux çalışması üzerine kuruldu. Henüz sürüm indirmesi yok
 - X11'de ekran, pencere ve bölge kaydı; Wayland'de sistemin paylaşım penceresi (xdg-desktop-portal, PipeWire) ile ekran ve bölge kaydı. Kamera ve mikrofon. *Screen, window and region recording on X11; under Wayland, screen and region recording through the system's sharing dialog (xdg-desktop-portal, PipeWire). Camera and microphone.*
 - Kayıt yalnızca seçilen kaynağı alır: seçilen pencere kapanır ya da ekran çıkarılırsa kayıt "Seçilen kaynak artık mevcut değil." ile durur; başka bir pencereye, ekrana ya da ilk kaynağa geçmez (Windows ve macOS dahil). *A recording only ever records the picked source: if the window is closed or the display unplugged, it stops with "The selected source is no longer available." and never falls back to another window, screen or the first source (Windows and macOS included).*
 - `.deb` paketi: `/usr/lib/zeyvola`, root sahipli setuid `chrome-sandbox` (korumalı alan açık), Ubuntu 24.04+ için `…t64` bağımlılık seçenekleri, masaüstü girdisi, simgeler, lisans dosyaları. *`.deb` package: `/usr/lib/zeyvola`, root-owned setuid `chrome-sandbox` (sandbox on), `…t64` dependency alternatives for Ubuntu 24.04+, desktop entry, icons, license files.*
-- Linux CI (`linux.yml`): Ubuntu 24.04'te paket denetimi, kurulum, codec sondası, duman ve arayüz testleri. *Linux CI (`linux.yml`): package checks, install, codec probe, smoke and interface tests on Ubuntu 24.04.*
+- Linux CI (`linux.yml`): Ubuntu 24.04'te paket denetimi, kurulum, codec sondası, duman ve arayüz testleri, X11 ekranının gerçek kaydı. *Linux CI (`linux.yml`): package checks, install, codec probe, smoke and interface tests, a real recording of the X11 display on Ubuntu 24.04.*
+- Yayın dosyaları Linux'ta da hazırlanır (`.deb`); FFmpeg kaynak paketi (LGPL) yoksa yayın durur, Windows ve macOS'taki gibi. *Release files are prepared on Linux too (`.deb`); without the FFmpeg source bundle (LGPL) the release stops, as on Windows and macOS.*
 - Portekizce (Brezilya) arayüz (Pedro Zau). *Brazilian Portuguese interface (Pedro Zau).*
 
+Denenen / Tried: X11'de, Ubuntu 24.04 x64'te CI ile. *X11 on Ubuntu 24.04 x64, in CI.* Henüz denenmeyen / Not tried yet: Wayland (PipeWire), Ubuntu 22.04, Debian, arm64. *Wayland (PipeWire), Ubuntu 22.04, Debian, arm64.*
+
 Bilinen sınırlar / Known limits:
-- Wayland'de pencere kaydı yok (X11 oturumu gerekir); Wayland gerçek bir masaüstünde denenmedi. *No window recording under Wayland (needs an X11 session); Wayland not tried on a real desktop.*
+- Wayland'de pencere kaydı yok (X11 oturumu gerekir). *No window recording under Wayland (needs an X11 session).*
 - Sistem sesi yok; tıklamalar kaydedilmez. *No system audio; clicks are not recorded.*
 - MP4 yerine WebM (VP9 + Opus) yazılır ve bu söylenir: Linux'taki Chromium'da AAC kodlayıcısı yok. *WebM (VP9 + Opus) is written instead of MP4, and the app says so: Chromium on Linux has no AAC encoder.*
 - Eklenen MP4/MOV videolar sessiz eklenir (söylenir). *Imported MP4/MOV videos are added without sound (the app says so).*
