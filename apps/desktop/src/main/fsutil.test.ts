@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dirSize, exists, removeQuiet, renameRetrying, safeJoin, writeFileAtomic } from './fsutil';
 
@@ -81,7 +81,8 @@ describe('renameRetrying (Windows: antivirus, search indexer or a sync app holdi
 
 describe('safeJoin', () => {
   it('stays inside the root', () => {
-    expect(safeJoin('/p/proj', 'media/rec_1/screen.webm')).toBe('/p/proj/media/rec_1/screen.webm');
+    // resolve(): on Windows '/p/proj' is on the current drive (D:\p\proj on CI).
+    expect(safeJoin('/p/proj', 'media/rec_1/screen.webm')).toBe(join(resolve('/p/proj'), 'media', 'rec_1', 'screen.webm'));
     for (const bad of ['', '.', '..', '../other/project.json', 'media/../../x', '/etc/passwd']) expect(safeJoin('/p/proj', bad)).toBeNull();
   });
 });
