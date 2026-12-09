@@ -39,9 +39,9 @@ export const colorDistance = (a: readonly number[], b: readonly number[]): numbe
 
 /**
  * The square around an expected place: `near` gives its expected middle and size (fractions of the
- * frame); the search window is twice its size. The square's colour is taken from the frame itself
- * (its expected middle), so the shape can be measured even when the colours are wrong; the colour is
- * judged separately.
+ * frame); the search window is twice its size. The colour searched for is taken from the frame itself
+ * (its expected middle), so the shape can be measured even when the colours are wrong; the colour
+ * returned is measured across the box found and judged separately.
  */
 export function findSquare(p: Pixels, near: { cx: number; cy: number; fw: number; fh: number }): SquareFound | SquareMissing {
   const { width: w, height: h, data: d } = p;
@@ -84,7 +84,15 @@ export function findSquare(p: Pixels, near: { cx: number; cy: number; fw: number
   const r2 = (x: number) => Math.round(x * 100) / 100;
   if (fill < 0.9) return { reason: `kutu tek renkle dolu değil (doluluk ${r2(fill)})`, rgb };
   if (ring < 0.9) return { reason: `çevresinde siyah çerçeve yok (koyu ${r2(ring)})`, rgb };
-  return { fx: x0 / w, fy: y0 / h, fw: bw / w, fh: bh / h, rgb, fill: r2(fill), ring: r2(ring) };
+  // The square's colour: per channel, the middle value of five samples (its middle and the middles
+  // of its quarters), so one covered place does not change it. The driver's right click at the
+  // screen's middle leaves the mouse pointer on the square's middle; in Windows CI run 48373481952
+  // the middle alone read [227, 15, 227] for a recording that held the right magenta.
+  const at = (fx: number, fy: number) => meanColor(p, (x0 + fx * bw) / w, (y0 + fy * bh) / h);
+  const samples = [at(0.5, 0.5), at(0.25, 0.25), at(0.75, 0.25), at(0.25, 0.75), at(0.75, 0.75)];
+  const median = (k: number) => samples.map((s) => s[k]!).sort((a, b) => a - b)[2]!;
+  const colour: [number, number, number] = [median(0), median(1), median(2)];
+  return { fx: x0 / w, fy: y0 / h, fw: bw / w, fh: bh / h, rgb: colour, fill: r2(fill), ring: r2(ring) };
 }
 
 export const isFound = (x: SquareFound | SquareMissing | null | undefined): x is SquareFound => !!x && 'fx' in x;
