@@ -147,7 +147,7 @@ Exported videos stay where you saved them. On macOS you can also remove Zeyvola'
 </details>
 
 ### Linux (preview)
-Linux support is a **preview** for now. There is no Linux download in the 0.1.0 release yet. A `.deb` package for Debian and Ubuntu can be built from this repository on Linux (Node.js 22.12+, pnpm, `dpkg-deb`):
+Linux support is a **preview**: no ready-made package has been published yet, but you can build one from source. On Linux (Node.js 22.12+, pnpm, `dpkg-deb`), this builds a `.deb` package for Debian and Ubuntu and installs it:
 
 ```bash
 pnpm install
@@ -199,7 +199,6 @@ pnpm package                  # macOS package → apps/desktop/out/mp4/darwin-<a
 pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release
 pnpm package -- --platform linux   # Linux package folder → apps/desktop/out/mp4/linux-<arch>/ (on Linux or macOS)
 pnpm package:deb                   # on Linux: that folder as a .deb, checked (tools/linux-deb.mjs)
-node apps/desktop/scripts/release-assets.mjs --platform linux   # on Linux: release files with the .deb (stops without the FFmpeg source bundle)
 ```
 
 On Linux, `pnpm start` and the test suites keep Chromium's sandbox on. Where it cannot start (Ubuntu 23.10+ with Electron's npm copy), they stop and print how to enable it (`chrome-sandbox` owned by root with mode 4755, or user namespaces); `ZEYVOLA_DEV_NO_SANDBOX=1` runs a development build without it, on request only. `.github/workflows/linux.yml` runs the Linux tests.
@@ -356,7 +355,7 @@ Dışa aktardığınız videolar kaydettiğiniz yerde kalır. macOS'ta **Sistem 
 </details>
 
 ### Linux (önizleme)
-Linux desteği şimdilik bir **önizleme**. 0.1.0 sürümünde henüz Linux indirmesi yok. Debian ve Ubuntu için `.deb` paketi bu depodan Linux üzerinde derlenebilir (Node.js 22.12+, pnpm, `dpkg-deb`):
+Linux desteği bir **önizleme**: hazır paket henüz yayımlanmadı, kaynaktan derlenebilir. Linux'ta (Node.js 22.12+, pnpm, `dpkg-deb`) şu komutlar Debian ve Ubuntu için `.deb` paketini derler ve kurar:
 
 ```bash
 pnpm install
@@ -412,7 +411,6 @@ pnpm package                  # macOS paketi → apps/desktop/out/mp4/darwin-<ar
 pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release
 pnpm package -- --platform linux   # Linux paket klasörü → apps/desktop/out/mp4/linux-<arch>/ (Linux ya da macOS'ta)
 pnpm package:deb                   # Linux'ta: o klasörden denetlenmiş .deb (tools/linux-deb.mjs)
-node apps/desktop/scripts/release-assets.mjs --platform linux   # Linux'ta: .deb ile yayın dosyaları (FFmpeg kaynak paketi yoksa durur)
 ```
 
 Linux'ta `pnpm start` ve test takımları Chromium'un korumalı alanını açık tutar. Başlatamadıkları yerde (Ubuntu 23.10+ ve Electron'un npm kopyası) durur ve nasıl açılacağını yazar (`chrome-sandbox` root sahipli ve 4755 kipli, ya da kullanıcı ad alanları); `ZEYVOLA_DEV_NO_SANDBOX=1` yalnızca istenirse geliştirme sürümünü onsuz çalıştırır. Linux testlerini `.github/workflows/linux.yml` çalıştırır.

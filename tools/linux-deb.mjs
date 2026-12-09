@@ -62,16 +62,6 @@ export function debArch(arch) {
   return a;
 }
 
-/** The Debian version of an app version: Debian revision 1 (the packaging is new with each release). */
-export function debVersion(appVersion) {
-  return `${appVersion}-1`;
-}
-
-/** The .deb's file name (Debian convention), as package-deb.mjs writes it and the release offers it. */
-export function debFileName(appVersion, arch) {
-  return `zeyvola_${debVersion(appVersion)}_${debArch(arch)}.deb`;
-}
-
 /** DEBIAN/control. `installedKb`: size of the installed files in KiB. */
 export function debControl({ version, arch, maintainer, installedKb, homepage }) {
   if (!maintainerOf(maintainer)) throw new Error(`Geçersiz Maintainer: "${maintainer}" ("Ad <e-posta>" olmalı)`);

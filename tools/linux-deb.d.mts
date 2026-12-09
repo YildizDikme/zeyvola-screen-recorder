@@ -4,8 +4,6 @@ export const REQUIRED_FILES: string[];
 export interface ListingEntry { mode: string; owner: string; size: number; path: string; link: string | null }
 export function maintainerOf(...candidates: unknown[]): string | null;
 export function debArch(arch: string): 'amd64' | 'arm64';
-export function debVersion(appVersion: string): string;
-export function debFileName(appVersion: string, arch: string): string;
 export function debControl(o: { version: string; arch: string; maintainer: string; installedKb: number; homepage: string }): string;
 export function desktopEntry(): string;
 export function parseListing(text: string): ListingEntry[];

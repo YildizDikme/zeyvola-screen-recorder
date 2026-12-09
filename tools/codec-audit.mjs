@@ -451,8 +451,7 @@ export async function audit(dir, profile, { probe = false, release = false } = {
     if (report.checks.testSigning) blockers.push('macOS: yerel test imzası (package.mjs --test-signing); yayın için seçeneksiz yeniden paketleyin');
   }
 
-  if (release) for (const b of blockers) fails.push(`yayın engeli: ${b}`);
-  Object.assign(report, { ok: fails.length === 0, fails, notes, warnings, blockers });
+  Object.assign(report, { ...auditVerdict({ fails, blockers, release }), notes, warnings, blockers });
   return report;
 }
 
@@ -465,6 +464,15 @@ function fixtures() {
   // By macOS's own encoders: H.264 (fixture.mp4), AAC (fixture.m4a), and Opus written like the recorder's mic.m4a.
   execFileSync(bin, [dir], { stdio: 'ignore' });
   return dir;
+}
+
+/**
+ * The audit's result: without --release, release blockers are reported but do not fail the audit
+ * (CI, a test package); with --release each one is a failure ("yayın engeli: …"), on every platform.
+ */
+export function auditVerdict({ fails, blockers, release }) {
+  const all = [...fails, ...(release ? blockers.map((b) => `yayın engeli: ${b}`) : [])];
+  return { ok: all.length === 0, fails: all };
 }
 
 /**

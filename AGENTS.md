@@ -3,7 +3,7 @@
 Working brief for coding agents in this repository. `README.md` is the user-facing documentation; `CONTRIBUTING.md` is for people.
 
 ## Project
-Zeyvola is an Electron + TypeScript + React desktop app that records screen, camera, microphone and system audio as separate tracks, then edits them (automatic zoom from clicks, privacy masks, camera layout, 16:9/9:16/1:1/4:5) and exports MP4 or WebM. Targets macOS 13+ (Apple silicon, Intel) and Windows 10/11 x64; Linux x64 is a preview (`.deb` for Debian/Ubuntu, X11 and Wayland, built from source). pnpm workspace; source-available under PolyForm Shield 1.0.0.
+Zeyvola is an Electron + TypeScript + React desktop app that records screen, camera, microphone and system audio as separate tracks, then edits them (automatic zoom from clicks, privacy masks, camera layout, 16:9/9:16/1:1/4:5) and exports MP4 or WebM. Targets macOS 13+ (Apple silicon, Intel) and Windows 10/11 x64; Linux x64 is a preview (`.deb` for Debian/Ubuntu, X11 and Wayland): built from source, not published; tried on X11, Ubuntu 24.04 x64 in CI only. pnpm workspace; source-available under PolyForm Shield 1.0.0.
 
 ## Repository layout
 - `apps/desktop` (`@zeyvola/desktop`): the Electron app. `src/main` main process (capture, projects, export writers, settings), `src/preload` (IPC channel allowlist exposed as `window.zeyvola`), `src/renderer` (React UI, editor, in-app test suites in `testing/`), `src/shared` (code used by both: i18n, brand, distribution profiles), `scripts/` (build, start, package, run-suite, release assets).

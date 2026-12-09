@@ -7,13 +7,13 @@ Bu dosya Zeyvola'nın sürümlerindeki önemli değişiklikleri listeler.
 ## Yayımlanmadı / Unreleased
 
 ### Linux (önizleme) / Linux (preview)
-Pedro Zau'nun Linux çalışması üzerine kuruldu. Henüz sürüm indirmesi yok; `.deb` paketi depodan derlenir. *Built on Pedro Zau's Linux work. No release download yet; the `.deb` package is built from the repository.*
+Pedro Zau'nun Linux çalışması üzerine kuruldu. Önizleme: hazır paket henüz yayımlanmadı, `.deb` paketi kaynaktan derlenir. *Built on Pedro Zau's Linux work. A preview: no ready-made package has been published yet; the `.deb` package is built from source.*
 
 - X11'de ekran, pencere ve bölge kaydı; Wayland'de sistemin paylaşım penceresi (xdg-desktop-portal, PipeWire) ile ekran ve bölge kaydı. Kamera ve mikrofon. *Screen, window and region recording on X11; under Wayland, screen and region recording through the system's sharing dialog (xdg-desktop-portal, PipeWire). Camera and microphone.*
 - Kayıt yalnızca seçilen kaynağı alır: seçilen pencere kapanır ya da ekran çıkarılırsa kayıt "Seçilen kaynak artık mevcut değil." ile durur; başka bir pencereye, ekrana ya da ilk kaynağa geçmez (Windows ve macOS dahil). *A recording only ever records the picked source: if the window is closed or the display unplugged, it stops with "The selected source is no longer available." and never falls back to another window, screen or the first source (Windows and macOS included).*
 - `.deb` paketi: `/usr/lib/zeyvola`, root sahipli setuid `chrome-sandbox` (korumalı alan açık), Ubuntu 24.04+ için `…t64` bağımlılık seçenekleri, masaüstü girdisi, simgeler, lisans dosyaları. *`.deb` package: `/usr/lib/zeyvola`, root-owned setuid `chrome-sandbox` (sandbox on), `…t64` dependency alternatives for Ubuntu 24.04+, desktop entry, icons, license files.*
 - Linux CI (`linux.yml`): Ubuntu 24.04'te paket denetimi, kurulum, codec sondası, duman ve arayüz testleri, X11 ekranının gerçek kaydı. *Linux CI (`linux.yml`): package checks, install, codec probe, smoke and interface tests, a real recording of the X11 display on Ubuntu 24.04.*
-- Yayın dosyaları Linux'ta da hazırlanır (`.deb`); FFmpeg kaynak paketi (LGPL) yoksa yayın durur, Windows ve macOS'taki gibi. *Release files are prepared on Linux too (`.deb`); without the FFmpeg source bundle (LGPL) the release stops, as on Windows and macOS.*
+- Yayın denetimi (`codec-audit --release`) Linux paketini de FFmpeg kaynak paketi (LGPL) olmadan geçirmez, Windows ve macOS'taki gibi. *The release audit (`codec-audit --release`) does not pass a Linux package without the FFmpeg source bundle (LGPL) either, as on Windows and macOS.*
 - Portekizce (Brezilya) arayüz (Pedro Zau). *Brazilian Portuguese interface (Pedro Zau).*
 
 Denenen / Tried: X11'de, Ubuntu 24.04 x64'te CI ile. *X11 on Ubuntu 24.04 x64, in CI.* Henüz denenmeyen / Not tried yet: Wayland (PipeWire), Ubuntu 22.04, Debian, arm64. *Wayland (PipeWire), Ubuntu 22.04, Debian, arm64.*
