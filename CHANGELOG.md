@@ -4,6 +4,23 @@ Bu dosya Zeyvola'nın sürümlerindeki önemli değişiklikleri listeler.
 
 *This file lists notable changes in each Zeyvola release.*
 
+## Yayımlanmadı / Unreleased
+
+### Linux (önizleme) / Linux (preview)
+Pedro Zau'nun Linux çalışması üzerine kuruldu. Henüz sürüm indirmesi yok; `.deb` paketi depodan derlenir. *Built on Pedro Zau's Linux work. No release download yet; the `.deb` package is built from the repository.*
+
+- X11'de ekran, pencere ve bölge kaydı; Wayland'de sistemin paylaşım penceresi (xdg-desktop-portal, PipeWire) ile ekran ve bölge kaydı. Kamera ve mikrofon. *Screen, window and region recording on X11; under Wayland, screen and region recording through the system's sharing dialog (xdg-desktop-portal, PipeWire). Camera and microphone.*
+- Kayıt yalnızca seçilen kaynağı alır: seçilen pencere kapanır ya da ekran çıkarılırsa kayıt "Seçilen kaynak artık mevcut değil." ile durur; başka bir pencereye, ekrana ya da ilk kaynağa geçmez (Windows ve macOS dahil). *A recording only ever records the picked source: if the window is closed or the display unplugged, it stops with "The selected source is no longer available." and never falls back to another window, screen or the first source (Windows and macOS included).*
+- `.deb` paketi: `/usr/lib/zeyvola`, root sahipli setuid `chrome-sandbox` (korumalı alan açık), Ubuntu 24.04+ için `…t64` bağımlılık seçenekleri, masaüstü girdisi, simgeler, lisans dosyaları. *`.deb` package: `/usr/lib/zeyvola`, root-owned setuid `chrome-sandbox` (sandbox on), `…t64` dependency alternatives for Ubuntu 24.04+, desktop entry, icons, license files.*
+- Linux CI (`linux.yml`): Ubuntu 24.04'te paket denetimi, kurulum, codec sondası, duman ve arayüz testleri. *Linux CI (`linux.yml`): package checks, install, codec probe, smoke and interface tests on Ubuntu 24.04.*
+- Portekizce (Brezilya) arayüz (Pedro Zau). *Brazilian Portuguese interface (Pedro Zau).*
+
+Bilinen sınırlar / Known limits:
+- Wayland'de pencere kaydı yok (X11 oturumu gerekir); Wayland gerçek bir masaüstünde denenmedi. *No window recording under Wayland (needs an X11 session); Wayland not tried on a real desktop.*
+- Sistem sesi yok; tıklamalar kaydedilmez. *No system audio; clicks are not recorded.*
+- MP4 yerine WebM (VP9 + Opus) yazılır ve bu söylenir: Linux'taki Chromium'da AAC kodlayıcısı yok. *WebM (VP9 + Opus) is written instead of MP4, and the app says so: Chromium on Linux has no AAC encoder.*
+- Eklenen MP4/MOV videolar sessiz eklenir (söylenir). *Imported MP4/MOV videos are added without sound (the app says so).*
+
 ## 0.2.2 — 2026-12-10
 
 ### Güvenlik / Security
