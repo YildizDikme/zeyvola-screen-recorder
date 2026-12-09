@@ -26,6 +26,8 @@ Which Mac? Apple menu › **About This Mac**: "Chip: Apple M…" → Apple silic
 
 All files, checksums and the FFmpeg source package: [Releases](https://github.com/YildizDikme/zeyvola-screen-recorder/releases). The app is not code-signed yet, so the first launch needs one extra click — see *Install* below. · *Uygulama henüz kod imzalı değil; ilk açılışta bir ek adım gerekir, aşağıdaki* Kurulum *bölümüne bakın.*
 
+<p align="center">▶ Videos (Turkish): <a href="https://youtu.be/zJFdgXLRVYE">how Zeyvola was built with Fable 5.2 and Opus 5.5</a> · <a href="https://youtu.be/SK3tKv10x3g">adding six languages with Claude Code's Code Mode</a></p>
+
 <p align="center"><b><a href="#english">English</a> · <a href="#türkçe">Türkçe</a></b></p>
 
 <p align="center">
