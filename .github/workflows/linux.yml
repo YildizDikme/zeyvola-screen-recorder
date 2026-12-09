@@ -189,7 +189,9 @@ jobs:
           export ZEYVOLA_TEST_SIGNAL_DIR="$RUNNER_TEMP/zeyvola-signals"
           mkdir -p "$ZEYVOLA_TEST_SIGNAL_DIR" "$OUT/packaged"
           code=0
-          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" bash -c '
+          # -wr: a white desktop instead of Xvfb's black one. A real desktop has a wallpaper; the
+          # recording check takes black edges in the video for bars added around the picture.
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp -wr" bash -c '
             python3 tests/real-capture-web/linux-pointer.py "$ZEYVOLA_TEST_SIGNAL_DIR" 1500 > "$OUT/packaged/linux-pointer.txt" 2>&1 &
             driver=$!
             node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
