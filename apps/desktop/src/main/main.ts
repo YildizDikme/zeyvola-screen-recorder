@@ -53,8 +53,9 @@ if (SMOKE) {
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   // Chromium's stand-in for the screen picker answers getDisplayMedia itself with "screen 0", past
   // the source chosen in the app (capture/web-backend.ts): Windows CI recorded the first display
-  // whatever was chosen, and on macOS a window recording did not start. The real recording test goes
-  // without it, so Electron asks the app's handler, as in normal use.
+  // whatever was chosen, on macOS a window recording did not start, and under X11 (screens are named
+  // by RandR monitor, there is no screen 0) a recording could not start at all. The real recording
+  // test goes without it, so Electron asks the app's handler, as in normal use.
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
   // Linux test machines without a graphics card (CI on Xvfb): Chromium keeps WebGL2 off on its
   // software renderer (SwiftShader, shipped with Electron) unless asked. Test runs only, and only
