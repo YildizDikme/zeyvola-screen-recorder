@@ -1,6 +1,7 @@
 /**
  * Measurements on one decoded frame (RGBA pixels), for the real screen recording test (uitest.ts):
- * where the click driver's known square is, the colour at a point, dark bands at the edges. Pure
+ * where the click driver's known square is, where the test window is (shared/test-window.ts), the
+ * colour at a point, dark bands at the edges. Pure
  * functions, so they are unit tested with synthetic frames (frame-measure.test.ts); the test only
  * decodes the frame and hands the pixels over.
  *
@@ -95,7 +96,7 @@ export function findSquare(p: Pixels, near: { cx: number; cy: number; fw: number
   return { fx: x0 / w, fy: y0 / h, fw: bw / w, fh: bh / h, rgb: colour, fill: r2(fill), ring: r2(ring) };
 }
 
-export const isFound = (x: SquareFound | SquareMissing | null | undefined): x is SquareFound => !!x && 'fx' in x;
+export const isFound = <T extends Box>(x: T | SquareMissing | null | undefined): x is T => !!x && 'fx' in x;
 
 /** Uniform dark columns or rows at the frame's edges (letterbox/pillarbox), in pixels. */
 export function darkBands(p: Pixels): { left: number; right: number; top: number; bottom: number } {
@@ -108,4 +109,84 @@ export function darkBands(p: Pixels): { left: number; right: number; top: number
   let top = 0; while (top < h / 2 && row(top)) top++;
   let bottom = 0; while (bottom < h / 2 && row(h - 1 - bottom)) bottom++;
   return { left, right, top, bottom };
+}
+
+/** Where the test window (shared/test-window.ts) is in a frame. */
+export interface WindowFound extends Box {
+  /** Share of the box in the window's two colours (the rest: blur at edges, rounded corners). */
+  fill: number;
+  /** Box area / frame area: about 1 when the frame is the window, small when it is a whole display. */
+  cover: number;
+  /** Box width / height in frame pixels (the window is 2:1). */
+  aspect: number;
+  /** The mark's middle as fractions of the box, or null if the mark is not in it. */
+  mark: { cx: number; cy: number } | null;
+}
+
+/**
+ * Finds the test window by its colours on a grid of samples: rows and then columns where at least
+ * half as many samples as in the best one have the window's colours, the longest run of each. A
+ * busy desktop or a nearby blue does not count (colours must be within 90 of the window's).
+ */
+export function findTestWindow(p: Pixels, pattern: { ground: readonly number[]; mark: { color: readonly number[] } }): WindowFound | SquareMissing {
+  const { width: w, height: h, data: d } = p;
+  const step = Math.max(1, Math.round(Math.min(w, h) / 150));
+  const cols = Math.ceil(w / step);
+  const rows = Math.ceil(h / step);
+  // 0: other, 1: the window's ground, 2: its mark.
+  const cls = new Uint8Array(cols * rows);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = ((r * step) * w + c * step) * 4;
+      const px = [d[i]!, d[i + 1]!, d[i + 2]!];
+      cls[r * cols + c] = colorDistance(px, pattern.ground) < 90 ? 1 : colorDistance(px, pattern.mark.color) < 90 ? 2 : 0;
+    }
+  }
+  const longestRun = (counts: number[]): [number, number] | null => {
+    const top = Math.max(...counts);
+    if (top === 0) return null;
+    let best: [number, number] | null = null;
+    let start = -1;
+    for (let i = 0; i <= counts.length; i++) {
+      const on = i < counts.length && counts[i]! >= top / 2;
+      if (on && start < 0) start = i;
+      if (!on && start >= 0) {
+        if (!best || i - 1 - start > best[1] - best[0]) best = [start, i - 1];
+        start = -1;
+      }
+    }
+    return best;
+  };
+  const rowCounts = Array.from({ length: rows }, (_, r) => { let n = 0; for (let c = 0; c < cols; c++) if (cls[r * cols + c]) n++; return n; });
+  const ry = longestRun(rowCounts);
+  if (!ry) return { reason: 'pencerenin renkleri karede yok' };
+  const colCounts = Array.from({ length: cols }, (_, c) => { let n = 0; for (let r = ry[0]; r <= ry[1]; r++) if (cls[r * cols + c]) n++; return n; });
+  const cx = longestRun(colCounts)!;
+  let inside = 0;
+  let total = 0;
+  let mx = 0;
+  let my = 0;
+  let marks = 0;
+  for (let r = ry[0]; r <= ry[1]; r++) {
+    for (let c = cx[0]; c <= cx[1]; c++) {
+      total++;
+      const k = cls[r * cols + c]!;
+      if (k) inside++;
+      if (k === 2) { mx += c; my += r; marks++; }
+    }
+  }
+  const x0 = cx[0] * step;
+  const y0 = ry[0] * step;
+  const x1 = Math.min(w, (cx[1] + 1) * step);
+  const y1 = Math.min(h, (ry[1] + 1) * step);
+  const bw = x1 - x0;
+  const bh = y1 - y0;
+  return {
+    fx: x0 / w, fy: y0 / h, fw: bw / w, fh: bh / h,
+    fill: Math.round((inside / total) * 1000) / 1000,
+    cover: Math.round(((bw * bh) / (w * h)) * 1000) / 1000,
+    aspect: Math.round((bw / bh) * 1000) / 1000,
+    // Sample centres (+ step / 2), as fractions of the box.
+    mark: marks ? { cx: ((mx / marks) * step + step / 2 - x0) / bw, cy: ((my / marks) * step + step / 2 - y0) / bh } : null,
+  };
 }

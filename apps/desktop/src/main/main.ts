@@ -23,6 +23,7 @@ import { getPermissions, openPermissionSettings, requestPermission } from './per
 import { appIcon, circleIcon } from './png';
 import { shortcutLabel } from '../shared/shortcut-label';
 import { suiteFromArgv } from '../shared/test-suite';
+import { TEST_WINDOW, testWindowUrl } from '../shared/test-window';
 import { getLastExportFolder, loadSettings, onSettingsChanged, setLastExportFolder, settingsInfo, tm, updateSettings } from './settings';
 import { ProjectStore } from './projects';
 import { describeError, RunLog } from './run-log';
@@ -48,7 +49,11 @@ if (SMOKE) {
   // (ZEYVOLA_TEST_REAL_CAPTURE=1, Windows CI) goes without it and records the real display; it then
   // uses whatever microphone the machine has, or none (no camera is asked for in that test).
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-device-for-media-stream');
-  app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Chromium's stand-in for the screen picker answers getDisplayMedia itself with "screen 0", past
+  // the source chosen in the app (capture/web-backend.ts): Windows CI recorded the first display
+  // whatever was chosen, and on macOS a window recording did not start. The real recording test goes
+  // without it, so Electron asks the app's handler, as in normal use.
+  if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
 
 const PRIMARY = SMOKE || !!CODEC_PROBE || app.requestSingleInstanceLock();
@@ -526,7 +531,23 @@ function registerIpc(): void {
       | { op: 'env' }
       | { op: 'signal' | 'readSignal'; name: string }
       | { op: 'keep'; projectId: string; path: string; as: string }
-      | { op: 'readExport'; path: string };
+      | { op: 'readExport'; path: string }
+      | { op: 'testWindow'; open: boolean };
+    // The window the test records by itself (shared/test-window.ts): open → its capture source id.
+    let testWindow: BrowserWindow | null = null;
+    const openTestWindow = async (): Promise<{ sourceId: string; title: string }> => {
+      // An ordinary window as far as the system's window list is concerned: not always on top (macOS
+      // leaves floating windows out of it) and in the taskbar (Windows leaves tool windows out).
+      const win = new BrowserWindow({
+        x: 40, y: 60, width: TEST_WINDOW.width, height: TEST_WINDOW.height, useContentSize: true, frame: false, resizable: false,
+        hasShadow: false, title: TEST_WINDOW.title, backgroundColor: '#00beff', webPreferences: { sandbox: true, contextIsolation: true },
+      });
+      testWindow = win;
+      await win.loadURL(testWindowUrl());
+      win.moveTop();
+      await new Promise((r) => setTimeout(r, 500)); // painted, and in the system's window list
+      return { sourceId: win.getMediaSourceId(), title: win.getTitle() };
+    };
     const realCaptureOp = async (p: RealCaptureOp): Promise<unknown> => {
       // ZEYVOLA_UITEST_ONLY=export: the interface test runs only the export steps (CI's extra runs).
       // ZEYVOLA_TEST_EXPECT_ROUTE: the export route this machine must pick (webcodecs | mf | webm-fallback).
@@ -546,6 +567,11 @@ function registerIpc(): void {
       // Limited to the test's temporary folders, like the other test file access (testPath).
       if (p.op === 'readExport') return new Uint8Array(await readFile(testPath(p)));
       if (p.op === 'readSignal') return signalDir ? readFile(join(signalDir, signalName(p.name)), 'utf8').catch(() => null) : null;
+      if (p.op === 'testWindow') {
+        if (testWindow && !testWindow.isDestroyed()) testWindow.destroy();
+        testWindow = null;
+        return p.open ? openTestWindow() : null;
+      }
       if (p.op !== 'keep') throw new Error('unknown op');
       // keep: copies a file of a (temporary) project next to the screenshots, for CI artifacts.
       await mkdir(shotsDir, { recursive: true });
