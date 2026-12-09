@@ -505,11 +505,20 @@ body { letter-spacing: -0.003em; }
 .settings.is-embedded { max-width: none; padding: 8px 22px 24px; gap: 26px; }
 .settings-modal { width: min(860px, calc(100vw - 48px)); }
 
-/* Longer English labels: the tool bar stays centred and never wraps; the hint sits beside it. */
+/* Longer English labels: the tool bar stays centred and never wraps. */
 .segmented button { white-space: nowrap; }
 .stage-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding: 0 16px; }
 .stage-toolbar > .segmented { grid-column: 2; }
-.stage-toolbar > .tool-hint { grid-column: 3; justify-self: start; min-width: 0; max-width: 380px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* The hint gets its own line just above the tools, as wide as the stage allows, and is never
+   cut off (beside the tools it had a narrow column and lost its end after two lines). */
+.stage-toolbar > .tool-hint {
+  position: absolute; left: 50%; bottom: calc(100% - 4px); transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 32px); text-align: center; line-height: 1.35;
+  padding: 4px 10px; border-radius: 8px; background: rgba(20, 17, 28, 0.82); backdrop-filter: blur(8px); pointer-events: none;
+}
+/* A tool this project cannot use: dimmed, says why on hover (title) and when pressed. */
+.segmented button.is-unavailable { opacity: 0.4; cursor: default; }
+.segmented button.is-unavailable:hover { color: var(--text-2); }
 
 /* Inspector tabs: icon above label so five tabs fit in either language. */
 .inspector-tabs .segmented button { flex-direction: column; height: 44px; gap: 3px; padding: 4px 2px; min-width: 0; }

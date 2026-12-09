@@ -5,24 +5,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { cssDeclarations } from '../../testing/css-rules';
 
 const css = readFileSync(join(import.meta.dirname, '../../styles/app.css'), 'utf8');
 const timeline = readFileSync(join(import.meta.dirname, 'Timeline.tsx'), 'utf8');
 
-/** Declarations for `selector` across the stylesheet, later rules overriding earlier ones (as in a browser). */
-function declarations(selector: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const m of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selectors = m[1]!.split(',').map((s) => s.trim());
-    if (!selectors.includes(selector)) continue;
-    for (const d of m[2]!.split(';')) {
-      const i = d.indexOf(':');
-      if (i > 0) out[d.slice(0, i).trim()] = d.slice(i + 1).trim();
-    }
-  }
-  return out;
-}
+const declarations = (selector: string) => cssDeclarations(css, selector);
 
 const z = (selector: string) => Number(declarations(selector)['z-index'] ?? 0);
 

@@ -446,6 +446,7 @@ export const EN: Record<string, string> = {
   "Zoom eklemek için burada sürükleyin": "Drag here to add a zoom",
   "Kamera hareketi eklemek için boş yerde sürükleyin": "Drag on empty space to add a camera move",
   "Buraya dinamik kamera ekle": "Add dynamic camera here",
+  "Bu kayıtta kamera yok. Dinamik kamera, kamerayla yapılan kayıtlarda kullanılır.": "This recording has no camera. Dynamic camera works with recordings made with the camera.",
   "Gizlenecek alanı önizlemede çizin ya da zaman çizelgesinde istediğiniz ana basın: oraya 3 sn'lik gizleme alanı eklenir.": "Draw the area to hide on the preview, or press any moment on the timeline: a 3 s privacy area is added there.",
   "Zaman çizelgesinde istediğiniz ana ya da önizlemede yakınlaşılacak noktaya basın: 3 sn'lik zoom eklenir. Sürükleyerek daha uzun çizebilirsiniz.": "Press any moment on the timeline or the point to zoom into on the preview: a 3 s zoom is added. Drag to draw a longer one.",
   "Burada yeni gizleme alanına yer yok.": "There is no room for a new privacy area here.",
