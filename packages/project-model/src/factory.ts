@@ -29,9 +29,10 @@ export const BACKGROUND_PRESETS: { id: string; name: string; background: Backgro
 export function defaultCameraLayout(): CameraLayout {
   return {
     visible: true,
-    position: { x: 0.885, y: 0.8 },
-    // A square with soft corners, big enough to read a face at 1080p (~356 px tall).
-    size: 0.33,
+    // Bottom right, its edges ~39 px (at 1080p) from the canvas edges.
+    position: { x: 0.853, y: 0.739 },
+    // A square with soft corners, big enough to read a face at 1080p (~486 px tall).
+    size: 0.45,
     shape: 'rounded',
     aspect: 16 / 9,
     cornerRadius: 0.1,

@@ -304,6 +304,20 @@ export function zoomEngagementAt(items: ZoomItem[], s: Ticks, strength = 1): num
   return full;
 }
 
+/** Smallest gap between the camera bubble and the canvas edges, as a fraction of the shorter side. */
+export const CAMERA_EDGE_MARGIN = 0.035;
+
+/**
+ * The camera bubble moved inside the canvas, at least CAMERA_EDGE_MARGIN from every edge, so a big
+ * bubble placed in a corner is never cut off. A bubble too big to fit with the margins is centered.
+ */
+export function keepCameraInside(rect: Rect, width: number, height: number): Rect {
+  const m = CAMERA_EDGE_MARGIN * Math.min(width, height);
+  const fit = (pos: number, size: number, span: number) =>
+    size + 2 * m >= span ? (span - size) / 2 : Math.min(span - m - size, Math.max(m, pos));
+  return { ...rect, x: fit(rect.x, rect.w, width), y: fit(rect.y, rect.h, height) };
+}
+
 /**
  * The camera bubble at `scale` of its size, pulled toward the canvas edges it sits near: a bubble
  * in a corner stays in that corner (its margins barely change), one in the middle shrinks about
@@ -419,7 +433,7 @@ export function cameraFrameFor(
   const c = resolveCamera(layout, sourceAspect(rec, 'camera', 16 / 9));
   const h = c.size * size.height;
   const w = h * c.aspect;
-  return { rect: { x: c.position.x * size.width - w / 2, y: c.position.y * size.height - h / 2, w, h }, radius: c.radius * Math.min(w, h), cornerExponent: c.exponent };
+  return { rect: keepCameraInside({ x: c.position.x * size.width - w / 2, y: c.position.y * size.height - h / 2, w, h }, size.width, size.height), radius: c.radius * Math.min(w, h), cornerExponent: c.exponent };
 }
 
 export function cameraAt(items: CameraLayoutItem[], s: Ticks, base: CameraLayout, cameraAspect: number): ResolvedCamera {
@@ -662,7 +676,7 @@ export function evaluate(project: Project, t: Ticks, opts: EvaluateOptions = {})
       const w = h * c.aspect;
       // The bubble makes room while the screen is zoomed in (only zooms on the screen count).
       const scale = screenSrc ? cameraZoomScale(project, zooms, s, zoomStrength) : 1;
-      const rect = shrinkCameraRect({ x: c.position.x * width - w / 2, y: c.position.y * height - h / 2, w, h }, scale, width, height);
+      const rect = shrinkCameraRect(keepCameraInside({ x: c.position.x * width - w / 2, y: c.position.y * height - h / 2, w, h }, width, height), scale, width, height);
       plan.camera = {
         mediaTime: sourceMediaTime(rec, 'camera', s).time,
         rect,
