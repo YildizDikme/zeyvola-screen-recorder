@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events';
-import { readFile, statfs } from 'node:fs/promises';
+import { readdir, readFile, rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { desktopCapturer, screen, type BrowserWindow } from 'electron';
 import { newId, type Rect, type Recording } from '@zeyvola/project-model';
 import type { BackendInfo, CaptureConfig, CaptureResult, CaptureState, RecoveryNotice, SourceInfo } from '@zeyvola/protocol';
+import { msToTicks } from '@zeyvola/timing';
 import { localeOf } from '../../shared/i18n';
 import type { ProjectStore } from '../projects';
 import { currentLang, tm } from '../settings';
@@ -23,12 +24,28 @@ export interface ManagerDeps {
   onSessionStart?: (targetKind: 'display' | 'window' | 'region') => void;
   /** Resolves once it is safe to record (e.g. minimize animations have finished). */
   beforeRecording?: () => Promise<void>;
+  /** Tests: stand-ins for the recording backends, the countdown's wait and the free-space check. */
+  backends?: { web?: WebCaptureBackend; native?: NativeMacBackend };
+  sleep?: (ms: number) => Promise<void>;
+  diskFree?: (dir: string) => Promise<number>;
 }
 
-type Session = { projectId: string; recordingId: string; outDir: string; startedAt: number };
-type Recovered = Extract<FolderResult, { status: 'recovered' }>;
+/** `newProject`: the session made the project (rather than recording into one the user chose). */
+type Session = { projectId: string; recordingId: string; outDir: string; startedAt: number; newProject: boolean };
+/** What a session that ends up keeping nothing has written so far (see discard). */
+type Leftovers = { projectId: string; outDir: string | null; newProject: boolean };
 
-const IDLE: CaptureState = { phase: 'idle', backend: null, elapsedMs: 0, countdown: 0, micLevel: 0, droppedFrames: 0, diskFreeBytes: null, devicesReady: false };
+/**
+ * A recording stopped this soon may have no screen frame yet (the native helper had none ~0.15 s
+ * in): that is "too short", not a failed recording.
+ */
+const TOO_SHORT_TICKS = msToTicks(1000);
+type Recovered = Extract<FolderResult, { status: 'recovered' }>;
+/** A recording found on disk at start: rebuilt and added, or nothing in it could be played. */
+type FoundRecording = { projectId: string; recordingId: string; recoveredMs: number; lost: boolean; projectName: string };
+
+// `message` is listed so that spreading IDLE over a state clears an old message too.
+const IDLE: CaptureState = { phase: 'idle', backend: null, elapsedMs: 0, countdown: 0, micLevel: 0, droppedFrames: 0, diskFreeBytes: null, devicesReady: false, message: undefined };
 
 /**
  * Orchestrates one recording session: backend choice, countdown, status, saving into a project.
@@ -42,18 +59,24 @@ export class CaptureManager extends EventEmitter {
   readonly native: NativeMacBackend;
   private active: CaptureBackend | null = null;
   private session: Session | null = null;
-  /** Recordings rebuilt after a crash that the user has not dismissed yet. */
-  private recovered: (Recovered & { projectName: string })[] = [];
+  /** Recordings rebuilt (or found but not rebuildable) after a crash, until the user dismisses them. */
+  private recovered: FoundRecording[] = [];
   private statusTimer: NodeJS.Timeout | null = null;
   private elapsedBase = 0;
   private runningSince = 0;
   /** Shown after the session ends (for example why it stopped early). */
   private notice: string | undefined;
+  /**
+   * Bumped by cancel(). A start() that began before the cancel is stale: whatever its awaits
+   * return later (a failed device, a finished countdown) must not touch the state, nor the
+   * backend that a newer start() may already be using.
+   */
+  private generation = 0;
 
   constructor(private readonly deps: ManagerDeps) {
     super();
-    this.web = new WebCaptureBackend(deps.createCaptureWindow);
-    this.native = new NativeMacBackend();
+    this.web = deps.backends?.web ?? new WebCaptureBackend(deps.createCaptureWindow);
+    this.native = deps.backends?.native ?? new NativeMacBackend();
     for (const b of [this.web, this.native] as CaptureBackend[]) {
       b.on('level', (v: number) => { this.state.micLevel = v; });
       b.on('status', (s: { droppedFrames: number }) => { this.state.droppedFrames = s.droppedFrames; });
@@ -109,12 +132,20 @@ export class CaptureManager extends EventEmitter {
   async start(config: CaptureConfig): Promise<void> {
     if (this.state.phase !== 'idle' && this.state.phase !== 'error') throw new Error(tm("Zaten bir kayıt sürüyor"));
     const backend = this.pickBackend(config);
+    const generation = ++this.generation;
+    const stale = () => generation !== this.generation;
     this.set({ ...IDLE, phase: 'preparing', backend: backend.info.id });
+    // Until the session exists, this start owns what it made: a cancel cannot see it yet.
+    let made: Leftovers | null = null;
     try {
       const store = this.deps.store;
       const projectId = config.projectId ?? (await store.create(config.projectName?.trim() || defaultProjectName())).id;
+      made = { projectId, outDir: null, newProject: !config.projectId };
+      if (stale()) { await this.discard(made); return; }
       const recordingId = newId('rec');
       const outDir = await store.mediaDir(projectId, recordingId);
+      made.outDir = outDir;
+      if (stale()) { await this.discard(made); return; }
       const displays = screen.getAllDisplays();
       const t = config.target;
       const display = displays.find((d) => String(d.id) === t.displayId) ?? screen.getPrimaryDisplay();
@@ -122,7 +153,7 @@ export class CaptureManager extends EventEmitter {
       const targetBounds = t.kind === 'region' && t.region
         ? { x: displayBounds.x + t.region.x, y: displayBounds.y + t.region.y, w: t.region.w, h: t.region.h }
         : displayBounds;
-      this.session = { projectId, recordingId, outDir, startedAt: Date.now() };
+      this.session = { projectId, recordingId, outDir, startedAt: Date.now(), newProject: made.newProject };
 
       const args = { config, outDir, recordingId, targetBounds, displayBounds, scaleFactor: display.scaleFactor };
       this.deps.showHud(displayBounds);
@@ -136,29 +167,36 @@ export class CaptureManager extends EventEmitter {
         .catch((e: Error) => { prepError = e; prepDone = true; });
       for (let n = config.countdown; n > 0; n--) {
         this.set({ phase: 'countdown', countdown: n });
-        await new Promise((r) => setTimeout(r, 1000));
-        if (!this.session) return; // cancelled during countdown
+        await (this.deps.sleep ?? sleep)(1000);
+        if (stale()) return; // cancelled during the countdown
         if (prepError) throw prepError;
       }
       if (!prepDone) this.set({ phase: 'preparing', countdown: 0, message: tm("Kamera hazırlanıyor…") });
       await prep;
+      if (stale()) return;
       if (prepError) throw prepError;
-      if (!this.session) return;
       await this.deps.beforeRecording?.();
+      if (stale()) return;
       // Chromium capture on macOS would record our own HUD; hide it and rely on tray + shortcuts.
       if (backend === this.web && process.platform === 'darwin') this.deps.hideHud(true);
       await backend.start(args);
+      // Cancelled while starting: cancel() has already stopped this backend.
+      if (stale()) return;
       this.elapsedBase = 0;
       this.runningSince = Date.now();
       this.set({ phase: 'recording', countdown: 0, message: undefined });
       this.emit('recordingStarted', config.target.kind);
       this.statusTimer = setInterval(() => void this.tick(), 250);
     } catch (e) {
+      // Cancelled meanwhile: cancel() has cleaned up, and the failure is the cancel's doing.
+      if (stale()) return;
       await this.active?.cancel().catch(() => undefined);
       this.active = null;
       this.session = null;
       this.deps.hideHud();
       this.fail(e as Error);
+      // Nothing was recorded: the project made for it goes too (the error stays on screen).
+      await this.discard(made);
       throw e;
     }
   }
@@ -167,11 +205,13 @@ export class CaptureManager extends EventEmitter {
     const running = this.state.phase === 'recording' ? Date.now() - this.runningSince : 0;
     let diskFreeBytes: number | null = this.state.diskFreeBytes;
     if (this.session) {
-      try { const s = await statfs(this.session.outDir); diskFreeBytes = s.bavail * s.bsize; } catch { /* keep last */ }
+      try { diskFreeBytes = await (this.deps.diskFree ?? freeBytes)(this.session.outDir); } catch { /* keep last */ }
     }
     this.set({ elapsedMs: this.elapsedBase + running, diskFreeBytes });
     // Stop cleanly before the disk fills up.
     if (diskFreeBytes !== null && diskFreeBytes < 1.5 * 1024 ** 3 && this.state.phase === 'recording') {
+      // Kept as the notice too, so the reason is still there once the recording is saved.
+      this.notice = tm("Disk alanı azaldı; kayıt güvenli şekilde durduruldu.");
       this.set({ message: tm("Disk alanı azaldı; kayıt güvenli şekilde durduruluyor.") });
       void this.stop();
     }
@@ -196,25 +236,27 @@ export class CaptureManager extends EventEmitter {
   }
 
   async stop(): Promise<CaptureResult | null> {
-    const backend = this.active;
-    const session = this.session;
-    if (!session || this.state.phase === 'finishing') return null;
-    if (!backend || this.state.phase === 'countdown' || this.state.phase === 'preparing') {
-      // Stopped before recording began: nothing to keep.
-      if (backend) {
-        await this.cancel();
-        return null;
-      }
-      this.session = null;
-      this.deps.hideHud();
-      this.set({ ...IDLE });
+    // Stopped before recording began (even while the project is still being made): nothing to keep.
+    if (this.state.phase === 'countdown' || this.state.phase === 'preparing') {
+      await this.cancel();
+      this.set({ message: tm("Kayıt başlamadan durduruldu; kaydedilmedi.") });
       return null;
     }
+    const backend = this.active;
+    const session = this.session;
+    if (!session || !backend || this.state.phase === 'finishing') return null;
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.statusTimer = null;
     this.set({ phase: 'finishing' });
+    /** Shown once back in idle, when the session kept nothing (a kept one carries its notice in the result). */
+    let idleMessage: string | undefined;
     try {
       const r = await backend.stop();
+      if (!r.sources.screen && r.durationTicks < TOO_SHORT_TICKS) {
+        await this.discard(session);
+        idleMessage = tm("Kayıt çok kısaydı; kaydedilmedi.");
+        return null;
+      }
       const recording: Recording = {
         id: session.recordingId,
         createdAt: new Date(session.startedAt).toISOString(),
@@ -227,7 +269,7 @@ export class CaptureManager extends EventEmitter {
       };
       if (!recording.sources.screen) throw new Error(tm("Ekran kaydı oluşmadı."));
       await this.deps.store.appendRecording(session.projectId, recording);
-      const result = { projectId: session.projectId, recordingId: session.recordingId };
+      const result: CaptureResult = { projectId: session.projectId, recordingId: session.recordingId, ...(this.notice ? { notice: this.notice } : {}) };
       this.emit('finished', result);
       return result;
     } catch (e) {
@@ -240,19 +282,50 @@ export class CaptureManager extends EventEmitter {
       this.active = null;
       this.session = null;
       this.deps.hideHud();
-      if (this.state.phase !== 'error') this.set({ ...IDLE, message: this.notice });
+      if (this.state.phase !== 'error') this.set({ ...IDLE, message: idleMessage });
       this.notice = undefined;
     }
   }
 
   async cancel(): Promise<void> {
+    // The recording is already being saved (a crashed one rebuilt): too late to throw it away,
+    // and cancelling the backend now would delete the files being saved.
+    if (this.state.phase === 'finishing') return;
+    this.generation++;
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.statusTimer = null;
+    const session = this.session;
+    // Resolves once the backend has let go of the files, so they can be removed.
     await this.active?.cancel().catch(() => undefined);
     this.active = null;
     this.session = null;
     this.deps.hideHud();
     this.set({ ...IDLE });
+    // A cancelled recording is not kept anywhere: what the user threw away must not stay on disk.
+    await this.discard(session);
+  }
+
+  /**
+   * Removes what a session that keeps nothing has written: its recording folder, and the project
+   * when the session made it and nothing else is in it. A project the user chose, or one holding
+   * any other recording or file, is left alone.
+   */
+  private async discard(s: Leftovers | null): Promise<void> {
+    if (!s) return;
+    const store = this.deps.store;
+    // Windows: a handle closed a moment ago can still hold the folder briefly.
+    const remove = (dir: string) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    try {
+      if (s.outDir) await remove(s.outDir);
+      if (!s.newProject) return;
+      const project = await store.read(s.projectId);
+      const dir = store.dirOf(s.projectId);
+      if (Object.keys(project.recordings).length > 0 || (await readdir(join(dir, 'media'))).length > 0) return;
+      await remove(dir);
+      store.forget(s.projectId);
+    } catch (e) {
+      process.stderr.write(`Kaydedilmeyen oturumun dosyaları silinemedi: ${String(e)}\n`);
+    }
   }
 
   /** The recorder died while recording: rebuild the recording from what reached the disk. */
@@ -320,13 +393,18 @@ export class CaptureManager extends EventEmitter {
     const results = await recoverAbandoned(projects, this.recoveryDeps(probe), (dir, e) => {
       process.stderr.write(`Kurtarma başarısız (${dir}): ${String(e)}\n`);
     });
-    for (const r of results) if (r.status === 'recovered') await this.noteRecovered(r);
+    for (const r of results) {
+      if (r.status === 'recovered') await this.noteRecovered(r);
+      // Nothing playable: said once (the folder is marked and not examined again), files untouched.
+      else if (r.status === 'empty') await this.noteRecovered({ ...r, recoveredMs: 0 }, true);
+    }
   }
 
-  private async noteRecovered(r: Recovered): Promise<void> {
+  private async noteRecovered(r: Pick<Recovered, 'projectId' | 'recordingId' | 'recoveredMs'>, lost = false): Promise<void> {
     let projectName = '';
     try { projectName = (await this.deps.store.read(r.projectId)).name; } catch { /* shown without a name */ }
-    this.recovered = [...this.recovered.filter((x) => x.recordingId !== r.recordingId), { ...r, projectName }];
+    const found: FoundRecording = { projectId: r.projectId, recordingId: r.recordingId, recoveredMs: r.recoveredMs, lost, projectName };
+    this.recovered = [...this.recovered.filter((x) => x.recordingId !== r.recordingId), found];
     this.emit('recoveries', this.recoveryNotices());
   }
 
@@ -335,7 +413,9 @@ export class CaptureManager extends EventEmitter {
     const seconds = new Intl.NumberFormat(localeOf(currentLang()), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     return this.recovered.map((r) => ({
       projectId: r.projectId, recordingId: r.recordingId, recoveredMs: r.recoveredMs,
-      message: tm("Kayıt yarıda kaldı; {seconds} sn kurtarıldı ve “{project}” projesine eklendi.", { seconds: seconds.format(r.recoveredMs / 1000), project: r.projectName }),
+      message: r.lost
+        ? tm("Yarıda kalan bir kayıt kurtarılamadı: içinde oynatılabilir ekran görüntüsü yok. Dosyaları “{project}” projesinin klasöründe duruyor.", { project: r.projectName })
+        : tm("Kayıt yarıda kaldı; {seconds} sn kurtarıldı ve “{project}” projesine eklendi.", { seconds: seconds.format(r.recoveredMs / 1000), project: r.projectName }),
     }));
   }
 
@@ -355,9 +435,18 @@ export class CaptureManager extends EventEmitter {
     this.set({ phase: 'error', message: e.message });
   }
 
+  /** Dismisses an error, or the notice of a session that kept nothing. */
   resetError(): void {
     if (this.state.phase === 'error') this.set({ ...IDLE });
+    else if (this.state.phase === 'idle' && this.state.message) this.set({ message: undefined });
   }
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function freeBytes(dir: string): Promise<number> {
+  const s = await statfs(dir);
+  return s.bavail * s.bsize;
 }
 
 function defaultProjectName(): string {
