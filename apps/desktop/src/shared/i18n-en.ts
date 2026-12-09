@@ -525,4 +525,9 @@ export const EN: Record<string, string> = {
   "Başlatılırken bir hata oluştu:\n{detail}\n\nAyrıntılar şu klasördeki günlükte: {dir}": "Something went wrong while starting:\n{detail}\n\nDetails are in the log in this folder: {dir}",
   "Başlatılırken bir hata oluştu:\n{detail}": "Something went wrong while starting:\n{detail}",
   "Kaynak bulunamadı. Linux'ta ekran paylaşımı için xdg-desktop-portal ve PipeWire gerekir; açılan paylaşım penceresinde ekranı seçin, ardından listeyi yenileyin.": "No sources found. On Linux, screen sharing needs xdg-desktop-portal and PipeWire; choose the screen in the sharing dialog that opens, then refresh the list.",
+  "Wayland oturumunda pencere kaydı yok: sistemin paylaşım penceresi uygulamalara pencerenin yerini ve fare imlecini vermiyor. Ekranı ya da bir bölgeyi kaydedin; pencere kaydı için oturumu X11 ile açın (giriş ekranında ör. \"Ubuntu on Xorg\").": "Window recording is not available in a Wayland session: the system’s sharing dialog does not tell apps where a window or the pointer is. Record the screen or a region; for window recording, sign in with an X11 session (for example \"Ubuntu on Xorg\" on the login screen).",
+  "Wayland: ekranı sistemin paylaşım penceresinde seçtiniz. Başka bir ekran için listeyi yenileyin.": "Wayland: you picked the screen in the system’s sharing dialog. To pick another screen, refresh the list.",
+  "Bu ekranın masaüstündeki yeri bilinmiyor (Wayland, birden çok ekran); bölge seçilemez. Ekranın tamamını kaydedin.": "Where this screen sits on the desktop is unknown (Wayland, several screens), so no region can be picked. Record the whole screen.",
+  "Kaynak bulunamadı. Listeyi yenileyin.": "No sources found. Refresh the list.",
+  "Linux’ta bilgisayarın kendi sesi bu sürümde kaydedilemiyor. Mikrofon, kamera ve ekran kaydı normal çalışır.": "On Linux, this version cannot record the computer’s own audio. Microphone, camera and screen recording work normally.",
 };

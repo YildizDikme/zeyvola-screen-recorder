@@ -13,6 +13,7 @@ import { newId, type Recording } from '@zeyvola/project-model';
 import { APP_NAME, PROJECTS_FOLDER } from '../shared/brand';
 import { migrateLegacyData } from './legacy-name';
 import { CaptureManager } from './capture/manager';
+import { isWaylandSession } from './capture/sources';
 import { runCodecProbe } from './codec-probe';
 import { extractImportAudio } from './import-audio';
 import { exists } from './fsutil';
@@ -57,12 +58,10 @@ if (SMOKE) {
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
 
-// Linux: screen and window capture goes through the desktop portal and PipeWire (Wayland and X11).
-// Without this Chromium lists no sources and the recording screen stays empty.
-if (process.platform === 'linux') {
-  app.commandLine.appendSwitch('enable-features', 'WebRTCPipeWireCapturer');
-  app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
-}
+// Linux: a native Wayland window in a Wayland session, an X11 window otherwise. Screen capture
+// follows the session (capture/sources.ts): the X11 capturer under X11, the desktop portal and
+// PipeWire under Wayland, which Chromium uses there without a feature switch.
+if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
 
 const PRIMARY = SMOKE || !!CODEC_PROBE || app.requestSingleInstanceLock();
 if (!PRIMARY) app.quit();
@@ -191,6 +190,7 @@ function registerIpc(): void {
     osVersion: process.getSystemVersion(), projectsRoot: store.root, smoke: SMOKE,
     ...(SUITE ? { suite: SUITE } : {}),
     ...(SMOKE && process.env.ZEYVOLA_SMOKE_EXPORT_MATRIX === '1' ? { smokeExportMatrix: true } : {}),
+    ...(process.platform === 'linux' && isWaylandSession() ? { linuxWayland: true } : {}),
   }));
 
   // Projects

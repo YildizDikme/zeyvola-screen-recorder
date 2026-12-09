@@ -104,7 +104,9 @@ export class CaptureManager extends EventEmitter {
     const sources = await desktopCapturer.getSources({ types: sourceTypesFor(), thumbnailSize: { width: 480, height: 300 }, fetchWindowIcons: true });
     return sources.map((s): SourceInfo => {
       const isScreen = s.id.startsWith('screen:');
-      const d = isScreen ? displays.find((x) => String(x.id) === s.display_id) ?? displays[0] : undefined;
+      // A screen picked in the Wayland portal's dialog names no display: its place on the desktop is
+      // known only when there is a single display (otherwise no bounds, so no region on it).
+      const d = isScreen ? displays.find((x) => String(x.id) === s.display_id) ?? (displays.length === 1 ? displays[0] : undefined) : undefined;
       return {
         id: s.id,
         kind: isScreen ? 'display' : 'window',

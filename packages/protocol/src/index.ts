@@ -191,6 +191,11 @@ export interface AppInfo {
   suite?: 'smoke' | 'perf' | 'ui' | 'docs';
   /** Smoke only: also time exports at 1080p/4K, 30/60 fps (ZEYVOLA_SMOKE_EXPORT_MATRIX=1). */
   smokeExportMatrix?: boolean;
+  /**
+   * Linux in a Wayland session: screens are picked in the desktop portal's own dialog and windows
+   * cannot be recorded (apps/desktop/src/main/capture/sources.ts). Absent elsewhere.
+   */
+  linuxWayland?: boolean;
 }
 
 /** Test suites only: CPU time used so far by all of the app's processes. */
