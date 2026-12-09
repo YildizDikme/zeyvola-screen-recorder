@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { secondsToTicks as sec } from '@zeyvola/timing';
 import {
-  CAMERA_ZOOM_SCALE, addRecording, addZoom, createProject, evaluate, frameGeometry, parseProject, presetTransition,
+  CAMERA_ZOOM_SCALE, addRecording, addZoom, cameraZoomScaleOf, createProject, evaluate, frameGeometry, parseProject, presetTransition,
   serializeProject, setStyle, shrinkCameraRect, zoomEngagementAt, zoomViewAt, type Project, type Recording, type ZoomItem,
 } from './index';
 
@@ -35,7 +35,8 @@ describe('camera bubble during a zoom', () => {
     const p = withZooms(zoom(4, 10));
     const full = camAt(p, 2).rect;
     const held = camAt(p, 7).rect;
-    const scale = p.style.cameraOnZoom.scale;
+    const scale = cameraZoomScaleOf(p.style.cameraOnZoom);
+    expect(scale).toBe(0.75);
     expect(p.style.cameraOnZoom.shrink).toBe(true);
     expect(held.h).toBeCloseTo(full.h * scale, 6);
     expect(held.w).toBeCloseTo(full.w * scale, 6);
@@ -48,7 +49,7 @@ describe('camera bubble during a zoom', () => {
     const p = withZooms(zoom(4, 10, 2));
     const geom = frameGeometry(1920, 1080, p.style.frame, 16 / 10);
     const full = camAt(p, 2).rect.h;
-    const scale = p.style.cameraOnZoom.scale;
+    const scale = cameraZoomScaleOf(p.style.cameraOnZoom);
     // Before the zoom starts and after it has ended: unchanged.
     expect(camAt(p, 3.99).rect.h).toBeCloseTo(full, 9);
     expect(camAt(p, 10).rect.h).toBeCloseTo(full, 9);
@@ -113,10 +114,37 @@ describe('camera bubble during a zoom', () => {
     expect(camAt(tiny, 7).rect.h).toBeCloseTo(camAt(tiny, 2).rect.h * CAMERA_ZOOM_SCALE.min, 6);
   });
 
-  it('is on for projects saved before the setting existed', () => {
+  it('is on, at the default size, for projects saved before the setting existed', () => {
     const json = JSON.parse(serializeProject(withZooms(zoom(4, 10))));
     delete json.style.cameraOnZoom;
     const p = parseProject(json);
-    expect(p.style.cameraOnZoom).toEqual({ shrink: true, scale: CAMERA_ZOOM_SCALE.default });
+    expect(p.style.cameraOnZoom).toEqual({ shrink: true });
+    expect(camAt(p, 7).rect.h).toBeCloseTo(camAt(p, 2).rect.h * 0.75, 6);
+  });
+
+  it('follows the default until the user picks a size, and keeps the size they picked', () => {
+    expect(CAMERA_ZOOM_SCALE).toEqual({ min: 0.3, max: 0.95, default: 0.75 });
+    const reopen = (p: Project) => parseProject(JSON.parse(serializeProject(p)));
+    // A new project stores no size, so saving it does not pin today's default.
+    const fresh = withZooms(zoom(4, 10));
+    expect(fresh.style.cameraOnZoom.scale).toBeUndefined();
+    expect(reopen(fresh).style.cameraOnZoom.scale).toBeUndefined();
+    // Turning the shrink off and on again is not picking a size.
+    const toggled = setStyle(setStyle(fresh, { cameraOnZoom: { shrink: false } }), { cameraOnZoom: { shrink: true } });
+    expect(reopen(toggled).style.cameraOnZoom).toEqual({ shrink: true });
+    // A size picked on the slider is kept as it is.
+    for (const picked of [0.5, 0.63, 0.75, 0.9]) {
+      const p = reopen(setStyle(fresh, { cameraOnZoom: { scale: picked } }));
+      expect(p.style.cameraOnZoom.scale).toBe(picked);
+      expect(camAt(p, 7).rect.h).toBeCloseTo(camAt(p, 2).rect.h * picked, 6);
+    }
+    // Earlier test builds wrote the old default (62%) into every project: those take the default now.
+    const json = JSON.parse(serializeProject(fresh));
+    json.style.cameraOnZoom = { shrink: true, scale: 0.62 };
+    const older = parseProject(json);
+    expect(older.style.cameraOnZoom).toEqual({ shrink: true });
+    expect(camAt(older, 7).rect.h).toBeCloseTo(camAt(older, 2).rect.h * 0.75, 6);
+    json.style.cameraOnZoom = { shrink: false, scale: 0.62 };
+    expect(parseProject(json).style.cameraOnZoom).toEqual({ shrink: false });
   });
 });

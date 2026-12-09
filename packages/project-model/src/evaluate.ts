@@ -1,7 +1,7 @@
 import { TICKS_PER_SECOND, frameDuration, type Ticks } from '@zeyvola/timing';
 import type { PreparedCursor } from './cursor';
 import { effectiveDuration, transitionProgress } from './easing';
-import { CAMERA_ZOOM_SCALE, MAGNIFIER_LIMITS } from './factory';
+import { MAGNIFIER_LIMITS, cameraZoomScaleOf } from './factory';
 import { clamp01, fitAspect, lerp, lerpRect, logLerp, type Rect, type Vec2 } from './geometry';
 import { layoutSegments, timelineToSource, type SegmentPlacement } from './mapping';
 import type {
@@ -322,8 +322,7 @@ export function shrinkCameraRect(rect: Rect, scale: number, width: number, heigh
 function cameraZoomScale(project: Project, zooms: ZoomItem[], s: Ticks, strength: number): number {
   const st = project.style.cameraOnZoom;
   if (!st?.shrink) return 1;
-  const target = Math.min(CAMERA_ZOOM_SCALE.max, Math.max(CAMERA_ZOOM_SCALE.min, Number.isFinite(st.scale) ? st.scale : CAMERA_ZOOM_SCALE.default));
-  return lerp(1, target, zoomEngagementAt(zooms, s, strength));
+  return lerp(1, cameraZoomScaleOf(st), zoomEngagementAt(zooms, s, strength));
 }
 
 export function viewToViewport(v: ViewState, geom: FrameGeometry): Rect {

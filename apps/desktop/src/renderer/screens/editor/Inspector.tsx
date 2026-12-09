@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  BACKGROUND_PRESETS, CAMERA_ZOOM_SCALE, DEFAULT_CAMERA_MOVE, DEFAULT_CAMERA_SPLIT, MAGNIFIER_LIMITS, activeVariant, addCameraMoveAt, setCameraMovePosition, layoutSegments, presetTransition, removeCameraLayout,
+  BACKGROUND_PRESETS, CAMERA_ZOOM_SCALE, DEFAULT_CAMERA_MOVE, cameraZoomScaleOf, DEFAULT_CAMERA_SPLIT, MAGNIFIER_LIMITS, activeVariant, addCameraMoveAt, setCameraMovePosition, layoutSegments, presetTransition, removeCameraLayout,
   removeMagnifier, removePrivacy, removeSegment, removeZoom, resolvedBaseCamera, resolvedFrameStyle, setAudio, setStyle, setSyncOffset,
   setZoomSensitivity, timelineToSource, updateCameraLayout, updateMagnifier, updatePrivacy, updateVariant, updateZoom,
   type Background, type CameraLayout, type CameraShape, type DeepPartial, type Easing, type MagnifierShape, type MagnifierStyle,
@@ -381,7 +381,7 @@ function CameraTab({ store }: { store: EditorStore }) {
         <Toggle label={t("Zoom'da kamerayı küçült")} hint={t("Zoom başlarken kamera küçülür, zoom bitince eski boyutuna döner.")}
           checked={onZoom.shrink} onChange={(shrink) => store.apply((p) => setStyle(p, { cameraOnZoom: { shrink } }))} />
         {onZoom.shrink && (
-          <Slider label={t("Zoom'daki boyut")} value={onZoom.scale} min={CAMERA_ZOOM_SCALE.min} max={CAMERA_ZOOM_SCALE.max}
+          <Slider label={t("Zoom'daki boyut")} value={cameraZoomScaleOf(onZoom)} min={CAMERA_ZOOM_SCALE.min} max={CAMERA_ZOOM_SCALE.max}
             onChange={(scale) => store.apply((p) => setStyle(p, { cameraOnZoom: { scale } }), { coalesce: 'cam-zoom' })} format={pct} />
         )}
       </Section>

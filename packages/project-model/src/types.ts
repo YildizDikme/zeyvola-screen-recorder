@@ -226,8 +226,11 @@ export interface MagnifierStyle {
  */
 export interface CameraZoomStyle {
   shrink: boolean;
-  /** Bubble size while fully zoomed in, as a fraction of its normal size. */
-  scale: number;
+  /**
+   * Bubble size while fully zoomed in, as a fraction of its normal size. Stored only once the
+   * user picks a size; absent, the current default applies (cameraZoomScaleOf).
+   */
+  scale?: number;
 }
 
 export interface Style {
