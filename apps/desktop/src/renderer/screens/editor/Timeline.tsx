@@ -10,6 +10,7 @@ import { useEditor, type EditorStore, type SelectionKind } from '../../state/edi
 import { DEFAULT_PRIVACY_REGION, placeRange } from './placement';
 import { placeName } from './camera-names';
 import { importVideo } from './import-media';
+import { scrollToShow } from './timeline-scroll';
 import { t } from '../../i18n';
 import { probe } from '../../perf-probe';
 
@@ -92,8 +93,21 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
     if (importing) return;
     setImporting(true);
     try {
-      // Show the new clip: scroll the timeline to its end.
-      if (await importVideo(store)) requestAnimationFrame(() => { const el = scrollRef.current; if (el) el.scrollLeft = el.scrollWidth; });
+      if (!(await importVideo(store))) return;
+      // Show the new clip (the one the import selected): playhead on its start, and the
+      // timeline scrolled only as far as needed to see it, after the new length is laid out.
+      const sel = store.getState().selection;
+      const all = layoutSegments(store.project);
+      const pl = all.find((p) => sel?.kind === 'segment' && p.segment.id === sel.id) ?? all[all.length - 1];
+      if (!pl) return;
+      store.setPlayhead(pl.timelineStart);
+      requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const pps = store.getState().pxPerSecond;
+        const px = (t: Ticks) => (t / TICKS_PER_SECOND) * pps;
+        el.scrollLeft = scrollToShow({ start: px(pl.timelineStart), end: px(pl.timelineEnd) }, { width: el.clientWidth, labelW: LABEL_W });
+      });
     } finally { setImporting(false); }
   };
   const addLane: DrawLane | null = tool === 'zoom' ? 'zoom' : tool === 'camera' ? 'camera' : tool === 'privacy' ? 'privacy' : tool === 'magnifier' ? 'magnifier' : null;
