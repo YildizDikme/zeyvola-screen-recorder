@@ -54,7 +54,7 @@ jobs:
       - name: Sistem paketleri / system packages
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends xvfb xauth lintian desktop-file-utils python3-tk xdotool x11-apps
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth lintian desktop-file-utils python3-tk xdotool x11-apps x11-utils openbox
 
       - name: Ortam dökümü / environment dump
         id: env
@@ -197,6 +197,8 @@ jobs:
       # It ends with a real recording of the X11 display through Chromium's X11 capturer while
       # linux-pointer.py shows a known square and moves the pointer on the same display: the square
       # must be in the recording at its place, square and magenta, and the pointer in the cursor log.
+      # Then a window recording: the test window (shared/test-window.ts) must fill it. Chromium's X11
+      # window list only has windows a window manager manages (WM_STATE), so openbox runs here.
       - name: Arayüz testi + gerçek X11 kaydı (kurulu paket) / uitest + real X11 capture (installed package)
         id: pkg_ui
         if: steps.install.outcome == 'success'
@@ -212,6 +214,8 @@ jobs:
           # -wr: a white desktop instead of Xvfb's black one. A real desktop has a wallpaper; the
           # recording check takes black edges in the video for bars added around the picture.
           xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp -wr" bash -c '
+            openbox --sm-disable > "$OUT/packaged/openbox.txt" 2>&1 &
+            for i in $(seq 1 50); do xprop -root _NET_SUPPORTING_WM_CHECK 2>/dev/null | grep -q "window id" && break; sleep 0.2; done
             python3 tests/real-capture-web/linux-pointer.py "$ZEYVOLA_TEST_SIGNAL_DIR" 1500 > "$OUT/packaged/linux-pointer.txt" 2>&1 &
             driver=$!
             node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
