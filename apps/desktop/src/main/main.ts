@@ -56,6 +56,13 @@ if (SMOKE) {
   // whatever was chosen, and on macOS a window recording did not start. The real recording test goes
   // without it, so Electron asks the app's handler, as in normal use.
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Linux test machines without a graphics card (CI on Xvfb): Chromium keeps WebGL2 off on its
+  // software renderer (SwiftShader, shipped with Electron) unless asked. Test runs only, and only
+  // when the test machine says so (linux.yml); the app itself never turns this on.
+  if (process.platform === 'linux' && process.env.ZEYVOLA_TEST_SOFTWARE_GL === '1') {
+    app.commandLine.appendSwitch('use-angle', 'swiftshader');
+    app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  }
 }
 
 // Linux: a native Wayland window in a Wayland session, an X11 window otherwise. Screen capture
