@@ -87,6 +87,27 @@ describe('findSquare', () => {
     expect(isFound(f)).toBe(false);
     if (!isFound(f)) expect(f.reason).toContain('koyu');
   });
+
+  // Windows CI run 48373481952 (packaged): the recording held the right magenta (YUV 107/201/221),
+  // but at the sampled moment the mouse pointer from the driver's right click at the screen's middle
+  // sat on the square's middle, and the middle's 8×8 mean read [227, 15, 227] (distance 71).
+  it('gives the square\'s own colour when the mouse pointer sits on its middle', () => {
+    const { p, near } = withSquare(1024, 768, [255, 0, 255]);
+    // Windows' arrow pointer, its tip at the click (512, 384): a white triangle with a black outline.
+    for (let r = 0; r < 17; r++) {
+      for (let c = 0; c <= r; c++) {
+        const i = ((384 + r) * 1024 + 512 + c) * 4;
+        const edge = c === 0 || c === r || r === 16;
+        p.data[i] = p.data[i + 1] = p.data[i + 2] = edge ? 0 : 255;
+      }
+    }
+    // What the old measurement saw: the pointer averaged into the middle.
+    expect(colorDistance(meanColor(p, 0.5, 0.5), [255, 0, 255])).toBeGreaterThan(60);
+    const f = findSquare(p, near);
+    expect(isFound(f)).toBe(true);
+    if (!isFound(f)) return;
+    expect(colorDistance(f.rgb, [255, 0, 255])).toBeLessThan(20);
+  });
 });
 
 describe('meanColor and darkBands', () => {
