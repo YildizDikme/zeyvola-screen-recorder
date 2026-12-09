@@ -25,7 +25,8 @@ import { shortcutLabel } from '../shared/shortcut-label';
 import { suiteFromArgv } from '../shared/test-suite';
 import { getLastExportFolder, loadSettings, onSettingsChanged, setLastExportFolder, settingsInfo, tm, updateSettings } from './settings';
 import { ProjectStore } from './projects';
-import { describeError, RunLog } from './run-log';
+import { RunLog } from './run-log';
+import { reportStartupFailure, watchRunLog } from './run-log-hooks';
 import { createCaptureWindow, createMainWindow, hideHud, hudWindow, showHud } from './windows';
 import { activateDll, askForTerms, dllFiles, recordAcceptance, startupAction, tellActivationFailed, termsAccepted } from './windows-terms';
 
@@ -64,26 +65,7 @@ const runLog = SMOKE || CODEC_PROBE || !PRIMARY ? null : new RunLog({
 });
 if (runLog) {
   runLog.start();
-  // app.quit() and app.exit() (relaunches included) both end here; a crash or a kill does not.
-  process.on('exit', (code) => runLog.end(code));
-  // The monitor only watches: Electron still shows its error dialog as before.
-  process.on('uncaughtExceptionMonitor', (e, origin) => runLog.write('main-exception', { origin, ...describeError(e) }));
-  // Electron only warns about these; listening hides that warning, so it is printed here instead.
-  process.on('unhandledRejection', (reason) => {
-    runLog.write('main-unhandled-rejection', describeError(reason));
-    process.stderr.write(`Yakalanmamış promise hatası: ${String(reason)}\n`);
-  });
-  app.on('render-process-gone', (_e, wc, d) => {
-    if (d.reason !== 'clean-exit') runLog.write('window-process-gone', { window: windowName(wc), reason: d.reason, exitCode: d.exitCode });
-  });
-  app.on('child-process-gone', (_e, d) => {
-    if (d.reason !== 'clean-exit') runLog.write('child-process-gone', { type: d.type, reason: d.reason, exitCode: d.exitCode, name: d.name, serviceName: d.serviceName });
-  });
-  app.on('browser-window-created', (_e, win) => {
-    const wc = win.webContents;
-    win.on('unresponsive', () => runLog.write('window-unresponsive', { window: windowName(wc) }));
-    win.on('responsive', () => runLog.write('window-responsive', { window: windowName(wc) }));
-  });
+  watchRunLog(runLog, { proc: process, app, windowName: (wc) => windowName(wc as Electron.WebContents) });
 }
 
 /** Which of our windows a web page belongs to, for the run log. */
@@ -726,9 +708,8 @@ async function boot(): Promise<void> {
 app.on('second-instance', () => restoreMain());
 
 app.whenReady().then(() => (CODEC_PROBE ? runCodecProbe(CODEC_PROBE, argAfter('--codec-fixtures')).then((code) => app.exit(code)) : boot())).catch((e) => {
-  process.stderr.write(`Başlatma hatası: ${String(e)}\n`);
-  runLog?.write('startup-failed', describeError(e));
-  app.exit(1);
+  // Test runs report through their own output; a dialog there would wait for a click.
+  reportStartupFailure(e, { showErrorBox: SMOKE || CODEC_PROBE ? () => undefined : (t, c) => dialog.showErrorBox(t, c), exit: (code) => app.exit(code), runLog });
 });
 
 app.on('window-all-closed', () => {
