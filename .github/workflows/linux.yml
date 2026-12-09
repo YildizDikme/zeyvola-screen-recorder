@@ -24,6 +24,11 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # bash -eo pipefail: a failing command before "| tee" fails its step.
+    # Each app run gets its own 1920×1080 X11 screen (xvfb-run -a picks a free display number).
+    defaults:
+      run:
+        shell: bash
     env:
       ZEYVOLA_DIST: mp4
       OUT: ${{ github.workspace }}/out-ci
@@ -32,8 +37,6 @@ jobs:
       # Test builds only: a .deb needs a maintainer "Name <address>" and the release one is not in the
       # repository yet. ".invalid" (RFC 2606) can never be a real address.
       ZEYVOLA_DEB_MAINTAINER: 'Zeyvola CI test build <ci@zeyvola.invalid>'
-      # One 1920×1080 X11 screen per command (xvfb-run -a picks a free display number).
-      XVFB: xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -156,13 +159,13 @@ jobs:
         id: probe
         if: steps.install.outcome == 'success'
         continue-on-error: true
-        run: $XVFB node tools/codec-audit.mjs /usr/lib/zeyvola --profile mp4 --probe --json "$OUT/codec-audit-installed.json"
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node tools/codec-audit.mjs /usr/lib/zeyvola --profile mp4 --probe --json "$OUT/codec-audit-installed.json"
 
       - name: Duman testi (kurulu paket) / smoke (installed package)
         id: pkg_smoke
         if: steps.install.outcome == 'success'
         continue-on-error: true
-        run: $XVFB node apps/desktop/scripts/run-suite.mjs smoke --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 20
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs smoke --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 20
 
       # No hardware H.264 encoder and no AAC encoder in Chromium on Linux: MP4 is written as WebM
       # instead, said before and after the export (route 3); the file is decoded and measured.
@@ -172,7 +175,7 @@ jobs:
         continue-on-error: true
         env:
           ZEYVOLA_TEST_EXPECT_ROUTE: webm-fallback
-        run: $XVFB node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
+        run: xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
 
       # The development Electron with Chromium's namespace sandbox: user namespaces allowed for this
       # run only (the runner is thrown away afterwards).
@@ -181,7 +184,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          $XVFB node apps/desktop/scripts/run-suite.mjs smoke --no-build --out "$OUT/dev" --timeout 20
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs smoke --no-build --out "$OUT/dev" --timeout 20
 
       - name: Kaldırma / remove
         id: remove

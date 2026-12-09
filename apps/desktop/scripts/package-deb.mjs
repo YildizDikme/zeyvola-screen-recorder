@@ -138,6 +138,8 @@ writeFileSync(join(share, 'lintian', 'overrides', 'zeyvola'), [
   'zeyvola: hardening-no-fortify-functions *',
   '# Electron app, no manual page: zeyvola takes no command-line options of its own.',
   'zeyvola: no-manual-page [usr/bin/zeyvola]',
+  '# Not uploaded to Debian\'s archive: there is no bug for the first upload to close.',
+  'zeyvola: initial-upload-closes-no-bugs *',
   '',
 ].join('\n'));
 
