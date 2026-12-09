@@ -522,6 +522,40 @@ export async function runUiTest(): Promise<unknown> {
     }
   }
 
+  // Recordings that end without a recording, through the same Chromium path (CI on Windows).
+  if (editing && env.realCapture) {
+    const display = (await api.sources()).find((s) => s.kind === 'display');
+    const config = (sourceId: string, projectName: string) => ({
+      projectName, target: { kind: 'display' as const, sourceId, displayId: display?.displayId, label: display?.name ?? '' },
+      cameraDeviceId: null, cameraLabel: null, micDeviceId: null, micLabel: null,
+      systemAudio: false, fps: 30 as const, quality: 'standard' as const, countdown: 0, backend: 'web' as const,
+    });
+    await step('Kayıt iptali: kayıt sürerken İptal, kaydı atar; uygulama hemen yeni kayda hazır', async () => {
+      expect(display, 'kaydedilecek ekran listede yok');
+      await api.startCapture(config(display!.id, 'İptal testi'));
+      const recording = await untilAsync(async () => (await api.captureState()).phase === 'recording', 30_000);
+      expect(recording, `kayıt başlamadı: ${(await api.captureState()).phase}`);
+      await sleep(1500);
+      await api.cancelCapture();
+      const s = await api.captureState();
+      expect(s.phase === 'idle' && !s.message, `iptalden sonra ${s.phase}${s.message ? `: ${s.message}` : ''}`);
+      const project = (await api.listProjects()).find((p) => p.name === 'İptal testi');
+      expect(project?.recordings === 0, `iptal edilen kayıt projede: ${project?.recordings ?? 'proje yok'}`);
+      return `iptal sonrası ${s.phase}, projede ${project!.recordings} kayıt`;
+    });
+    await step('Kayıt başlatılamazsa (ekran artık yok): hata sade ve Türkçe, kapatınca uygulama yeniden kayda hazır', async () => {
+      const failed = await api.startCapture(config('screen:999999:0', 'Hata testi')).then(() => null, (e: Error) => e);
+      expect(failed, 'olmayan bir ekranla kayıt başladı');
+      expect(!/invoking|Error:/.test(failed!.message), `teknik önek: ${failed!.message}`);
+      const s = await api.captureState();
+      expect(s.phase === 'error' && s.message === 'Seçilen kaynak artık mevcut değil.', `durum ${s.phase}: "${s.message ?? ''}"`);
+      await api.dismissCaptureError();
+      const after = await api.captureState();
+      expect(after.phase === 'idle', `hata kapatılınca ${after.phase}`);
+      return `"${s.message}"`;
+    });
+  }
+
   return { suite: 'ui', ok: passed(checks), knownIssues: checks.filter((c) => !c.ok && c.known).length, checks, shots, dist: DIST, ...(env.only ? { only: env.only } : {}), ...(exportFacts ? { exportFacts } : {}), ...(mp4Unavailable ? { mp4Unavailable } : {}), ...(realCapture ? { realCapture } : {}) };
 }
 
