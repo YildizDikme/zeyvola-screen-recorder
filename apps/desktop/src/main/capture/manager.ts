@@ -23,12 +23,17 @@ export interface ManagerDeps {
   onSessionStart?: (targetKind: 'display' | 'window' | 'region') => void;
   /** Resolves once it is safe to record (e.g. minimize animations have finished). */
   beforeRecording?: () => Promise<void>;
+  /** Tests: stand-ins for the recording backends, the countdown's wait and the free-space check. */
+  backends?: { web?: WebCaptureBackend; native?: NativeMacBackend };
+  sleep?: (ms: number) => Promise<void>;
+  diskFree?: (dir: string) => Promise<number>;
 }
 
 type Session = { projectId: string; recordingId: string; outDir: string; startedAt: number };
 type Recovered = Extract<FolderResult, { status: 'recovered' }>;
 
-const IDLE: CaptureState = { phase: 'idle', backend: null, elapsedMs: 0, countdown: 0, micLevel: 0, droppedFrames: 0, diskFreeBytes: null, devicesReady: false };
+// `message` is listed so that spreading IDLE over a state clears an old message too.
+const IDLE: CaptureState = { phase: 'idle', backend: null, elapsedMs: 0, countdown: 0, micLevel: 0, droppedFrames: 0, diskFreeBytes: null, devicesReady: false, message: undefined };
 
 /**
  * Orchestrates one recording session: backend choice, countdown, status, saving into a project.
@@ -49,11 +54,17 @@ export class CaptureManager extends EventEmitter {
   private runningSince = 0;
   /** Shown after the session ends (for example why it stopped early). */
   private notice: string | undefined;
+  /**
+   * Bumped by cancel(). A start() that began before the cancel is stale: whatever its awaits
+   * return later (a failed device, a finished countdown) must not touch the state, nor the
+   * backend that a newer start() may already be using.
+   */
+  private generation = 0;
 
   constructor(private readonly deps: ManagerDeps) {
     super();
-    this.web = new WebCaptureBackend(deps.createCaptureWindow);
-    this.native = new NativeMacBackend();
+    this.web = deps.backends?.web ?? new WebCaptureBackend(deps.createCaptureWindow);
+    this.native = deps.backends?.native ?? new NativeMacBackend();
     for (const b of [this.web, this.native] as CaptureBackend[]) {
       b.on('level', (v: number) => { this.state.micLevel = v; });
       b.on('status', (s: { droppedFrames: number }) => { this.state.droppedFrames = s.droppedFrames; });
@@ -109,12 +120,16 @@ export class CaptureManager extends EventEmitter {
   async start(config: CaptureConfig): Promise<void> {
     if (this.state.phase !== 'idle' && this.state.phase !== 'error') throw new Error(tm("Zaten bir kayıt sürüyor"));
     const backend = this.pickBackend(config);
+    const generation = ++this.generation;
+    const stale = () => generation !== this.generation;
     this.set({ ...IDLE, phase: 'preparing', backend: backend.info.id });
     try {
       const store = this.deps.store;
       const projectId = config.projectId ?? (await store.create(config.projectName?.trim() || defaultProjectName())).id;
+      if (stale()) return;
       const recordingId = newId('rec');
       const outDir = await store.mediaDir(projectId, recordingId);
+      if (stale()) return;
       const displays = screen.getAllDisplays();
       const t = config.target;
       const display = displays.find((d) => String(d.id) === t.displayId) ?? screen.getPrimaryDisplay();
@@ -136,24 +151,29 @@ export class CaptureManager extends EventEmitter {
         .catch((e: Error) => { prepError = e; prepDone = true; });
       for (let n = config.countdown; n > 0; n--) {
         this.set({ phase: 'countdown', countdown: n });
-        await new Promise((r) => setTimeout(r, 1000));
-        if (!this.session) return; // cancelled during countdown
+        await (this.deps.sleep ?? sleep)(1000);
+        if (stale()) return; // cancelled during the countdown
         if (prepError) throw prepError;
       }
       if (!prepDone) this.set({ phase: 'preparing', countdown: 0, message: tm("Kamera hazırlanıyor…") });
       await prep;
+      if (stale()) return;
       if (prepError) throw prepError;
-      if (!this.session) return;
       await this.deps.beforeRecording?.();
+      if (stale()) return;
       // Chromium capture on macOS would record our own HUD; hide it and rely on tray + shortcuts.
       if (backend === this.web && process.platform === 'darwin') this.deps.hideHud(true);
       await backend.start(args);
+      // Cancelled while starting: cancel() has already stopped this backend.
+      if (stale()) return;
       this.elapsedBase = 0;
       this.runningSince = Date.now();
       this.set({ phase: 'recording', countdown: 0, message: undefined });
       this.emit('recordingStarted', config.target.kind);
       this.statusTimer = setInterval(() => void this.tick(), 250);
     } catch (e) {
+      // Cancelled meanwhile: cancel() has cleaned up, and the failure is the cancel's doing.
+      if (stale()) return;
       await this.active?.cancel().catch(() => undefined);
       this.active = null;
       this.session = null;
@@ -167,11 +187,13 @@ export class CaptureManager extends EventEmitter {
     const running = this.state.phase === 'recording' ? Date.now() - this.runningSince : 0;
     let diskFreeBytes: number | null = this.state.diskFreeBytes;
     if (this.session) {
-      try { const s = await statfs(this.session.outDir); diskFreeBytes = s.bavail * s.bsize; } catch { /* keep last */ }
+      try { diskFreeBytes = await (this.deps.diskFree ?? freeBytes)(this.session.outDir); } catch { /* keep last */ }
     }
     this.set({ elapsedMs: this.elapsedBase + running, diskFreeBytes });
     // Stop cleanly before the disk fills up.
     if (diskFreeBytes !== null && diskFreeBytes < 1.5 * 1024 ** 3 && this.state.phase === 'recording') {
+      // Kept as the notice too, so the reason is still there once the recording is saved.
+      this.notice = tm("Disk alanı azaldı; kayıt güvenli şekilde durduruldu.");
       this.set({ message: tm("Disk alanı azaldı; kayıt güvenli şekilde durduruluyor.") });
       void this.stop();
     }
@@ -196,20 +218,14 @@ export class CaptureManager extends EventEmitter {
   }
 
   async stop(): Promise<CaptureResult | null> {
-    const backend = this.active;
-    const session = this.session;
-    if (!session || this.state.phase === 'finishing') return null;
-    if (!backend || this.state.phase === 'countdown' || this.state.phase === 'preparing') {
-      // Stopped before recording began: nothing to keep.
-      if (backend) {
-        await this.cancel();
-        return null;
-      }
-      this.session = null;
-      this.deps.hideHud();
-      this.set({ ...IDLE });
+    // Stopped before recording began (even while the project is still being made): nothing to keep.
+    if (this.state.phase === 'countdown' || this.state.phase === 'preparing') {
+      await this.cancel();
       return null;
     }
+    const backend = this.active;
+    const session = this.session;
+    if (!session || !backend || this.state.phase === 'finishing') return null;
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.statusTimer = null;
     this.set({ phase: 'finishing' });
@@ -246,6 +262,10 @@ export class CaptureManager extends EventEmitter {
   }
 
   async cancel(): Promise<void> {
+    // The recording is already being saved (a crashed one rebuilt): too late to throw it away,
+    // and cancelling the backend now would delete the files being saved.
+    if (this.state.phase === 'finishing') return;
+    this.generation++;
     if (this.statusTimer) clearInterval(this.statusTimer);
     this.statusTimer = null;
     await this.active?.cancel().catch(() => undefined);
@@ -358,6 +378,13 @@ export class CaptureManager extends EventEmitter {
   resetError(): void {
     if (this.state.phase === 'error') this.set({ ...IDLE });
   }
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function freeBytes(dir: string): Promise<number> {
+  const s = await statfs(dir);
+  return s.bavail * s.bsize;
 }
 
 function defaultProjectName(): string {
