@@ -71,7 +71,7 @@ private let recorder = helperProgram("zeyvola-recorder", variable: "ZEYVOLA_RECO
 
     @Test func probeFiles() async throws {
         let dir = try TempDir()
-        try #require(writeTestVideo(dir.file("screen.mp4"), frames: 15, fps: 30))
+        try #require(await writeTestVideo(dir.file("screen.mp4"), frames: 15, fps: 30))
         try Data("x".utf8).write(to: dir.file("session.jsonl"))
         let p = try HelperProcess(recorder, ["--probe-files", dir.url.path])
         #expect(await p.waitForExit() == .clean)
@@ -92,7 +92,7 @@ private let recorder = helperProgram("zeyvola-recorder", variable: "ZEYVOLA_RECO
 
     @Test func extractsSoundFromTheCommandLine() async throws {
         let dir = try TempDir()
-        try #require(writeTestSound(dir.file("in.m4a"), seconds: 0.5, format: kAudioFormatMPEG4AAC))
+        try #require(await writeTestSound(dir.file("in.m4a"), seconds: 0.5, format: kAudioFormatMPEG4AAC))
         let p = try HelperProcess(recorder, ["--extract-audio", dir.file("in.m4a").path, dir.file("out.m4a").path])
         #expect(await p.waitForExit() == .clean)
         #expect(p.objects.first?["converted"] as? Bool == true)

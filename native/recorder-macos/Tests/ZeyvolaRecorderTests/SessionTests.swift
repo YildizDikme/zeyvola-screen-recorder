@@ -64,7 +64,7 @@ import Testing
         for f in files {
             #expect(f["error"] == nil, "\(f)")
             #expect((f["samples"] as? Int ?? 0) > 0, "\(f)")
-            let p = FileProbe.probe(dir.file(f["name"] as? String ?? "?"))
+            let p = await probe(dir.file(f["name"] as? String ?? "?"))
             #expect(p["error"] == nil && p["samples"] != nil, "\(p)")
         }
         #expect(await audioFormat(dir.file("mic.m4a")) == kAudioFormatOpus)

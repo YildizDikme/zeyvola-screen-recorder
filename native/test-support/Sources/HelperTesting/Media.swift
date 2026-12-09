@@ -45,7 +45,11 @@ public func testTone(start: Int, count: Int, rate: Double = 48_000, channels: In
 /// A small H.264 file (grey frames, fragmented every 0.5 s like a recording). With `crashCopy`,
 /// the file is also copied there while still being written (all frames appended, writer not
 /// finished): what a helper that died at that moment leaves on disk.
-public func writeTestVideo(_ url: URL, frames: Int, fps: Int, crashCopy: URL? = nil) -> Bool {
+public func writeTestVideo(_ url: URL, frames: Int, fps: Int, crashCopy: URL? = nil) async -> Bool {
+    await offThePool { writeVideo(url, frames: frames, fps: fps, crashCopy: crashCopy) }
+}
+
+private func writeVideo(_ url: URL, frames: Int, fps: Int, crashCopy: URL?) -> Bool {
     guard let writer = try? AVAssetWriter(outputURL: url, fileType: .mp4) else { return false }
     writer.movieFragmentInterval = CMTime(seconds: 0.5, preferredTimescale: 600)
     let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
@@ -58,7 +62,7 @@ public func writeTestVideo(_ url: URL, frames: Int, fps: Int, crashCopy: URL? = 
     guard writer.startWriting() else { return false }
     writer.startSession(atSourceTime: .zero)
     for n in 0..<frames {
-        while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+        guard ready(input, of: writer) else { return false }
         guard adaptor.append(testFrame(UInt8(n * 8 % 256)), withPresentationTime: CMTime(value: CMTimeValue(n), timescale: CMTimeScale(fps))) else { return false }
     }
     if let copy = crashCopy {
@@ -67,14 +71,15 @@ public func writeTestVideo(_ url: URL, frames: Int, fps: Int, crashCopy: URL? = 
     }
     input.markAsFinished()
     writer.endSession(atSourceTime: CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(fps)))
-    let done = DispatchSemaphore(value: 0)
-    writer.finishWriting { done.signal() }
-    done.wait()
-    return writer.status == .completed
+    return finish(writer)
 }
 
 /// `seconds` of stereo tone encoded by macOS in `format` (AAC stands in for a phone video's sound).
-public func writeTestSound(_ url: URL, seconds: Double, format: AudioFormatID) -> Bool {
+public func writeTestSound(_ url: URL, seconds: Double, format: AudioFormatID) async -> Bool {
+    await offThePool { writeSound(url, seconds: seconds, format: format) }
+}
+
+private func writeSound(_ url: URL, seconds: Double, format: AudioFormatID) -> Bool {
     guard let w = try? AVAssetWriter(outputURL: url, fileType: format == kAudioFormatMPEG4AAC ? .m4a : .mp4) else { return false }
     let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: format, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 128_000])
     input.expectsMediaDataInRealTime = false
@@ -86,15 +91,30 @@ public func writeTestSound(_ url: URL, seconds: Double, format: AudioFormatID) -
     var done = 0
     while done < total {
         let n = min(4800, total - done)
-        while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.002) }
+        guard ready(input, of: w) else { return false }
         guard input.append(testTone(start: done, count: n, channels: 2)) else { return false }
         done += n
     }
     input.markAsFinished()
-    let finished = DispatchSemaphore(value: 0)
-    w.finishWriting { finished.signal() }
-    finished.wait()
-    return w.status == .completed
+    return finish(w)
+}
+
+/// Waits until `input` takes more data: false if the writer failed (then it never will) or
+/// nothing moved for 10 s.
+private func ready(_ input: AVAssetWriterInput, of writer: AVAssetWriter) -> Bool {
+    let end = Date().addingTimeInterval(10)
+    while !input.isReadyForMoreMediaData {
+        if writer.status != .writing || Date() > end { return false }
+        Thread.sleep(forTimeInterval: 0.002)
+    }
+    return true
+}
+
+/// Finishes the file, waiting at most 30 s; true if it is complete.
+private func finish(_ writer: AVAssetWriter) -> Bool {
+    let done = DispatchSemaphore(value: 0)
+    writer.finishWriting { done.signal() }
+    return done.wait(timeout: .now() + 30) == .success && writer.status == .completed
 }
 
 /// The codec of a file's first audio track.

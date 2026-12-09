@@ -52,6 +52,7 @@ jobs:
           sw_vers
           xcode-select -p
           swift --version
+          echo "CPU: $(sysctl -n hw.ncpu)"
 
       # The helper as it ships (build.sh), so a change that breaks the release build fails here.
       - name: Windows yardımcısı derleme / build the Windows helper
@@ -70,10 +71,12 @@ jobs:
       # binaries build.sh makes, which are what the app ships.
       - name: Kayıt yardımcısı testleri / recorder tests
         working-directory: native/recorder-macos
+        timeout-minutes: 15
         run: swift test
 
       - name: Tıklama yardımcısı testleri / pointer helper tests
         working-directory: native/input-macos
+        timeout-minutes: 10
         run: swift test
 
       - name: Dağıtılan ikililer / shipped binaries (build.sh)
@@ -83,6 +86,7 @@ jobs:
           bash native/audio-macos/build.sh
 
       - name: Dağıtılan ikililerle süreç testleri / process tests against the shipped binaries
+        timeout-minutes: 10
         run: |
           (cd native/recorder-macos && ZEYVOLA_RECORDER="$PWD/bin/zeyvola-recorder" swift test --filter RecorderProcessTests)
           (cd native/input-macos && ZEYVOLA_INPUT="$PWD/bin/zeyvola-input" swift test --filter InputProcessTests)
@@ -90,6 +94,7 @@ jobs:
       # zeyvola-audio is built by build.sh only (it shares AudioExtract.swift with the recorder).
       - name: Ses yardımcısı testleri / audio helper tests
         working-directory: native/audio-macos
+        timeout-minutes: 10
         run: swift test
 
   windows:

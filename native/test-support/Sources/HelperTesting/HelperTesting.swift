@@ -16,6 +16,17 @@ public func settle(_ seconds: Double = 0.1) async {
     try? await Task.sleep(nanoseconds: UInt64(seconds * 1e9))
 }
 
+/// Runs `work` on a thread of its own and waits for it without holding one of the few threads
+/// Swift's tasks share. For code that blocks until a task finishes (FileProbe and AudioExtract
+/// wait with a semaphore, which is right on the helper's main thread): called straight from a
+/// test, it holds a shared thread the awaited task needs, and on a CI machine with few cores
+/// the whole test run deadlocks.
+public func offThePool<T>(_ work: @escaping () -> T) async -> T {
+    await withCheckedContinuation { (c: CheckedContinuation<T, Never>) in
+        Thread { c.resume(returning: work()) }.start()
+    }
+}
+
 /// The helper program under test: `$<variable>` if set (for example the universal binary
 /// build.sh made), else the executable product SwiftPM built next to the test bundle that
 /// contains `anchor`.

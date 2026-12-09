@@ -81,11 +81,11 @@ import Testing
 }
 
 @Suite struct FileProbeTests {
-    @Test func measuresAFinishedVideo() throws {
+    @Test func measuresAFinishedVideo() async throws {
         let dir = try TempDir()
         let video = dir.file("probe.mp4")
-        try #require(writeTestVideo(video, frames: 30, fps: 30), "test video written")
-        let p = FileProbe.probe(video)
+        try #require(await writeTestVideo(video, frames: 30, fps: 30), "test video written")
+        let p = await probe(video)
         #expect(p["error"] == nil)
         #expect(p["kind"] as? String == "video" && p["width"] as? Int == 64 && p["height"] as? Int == 64)
         #expect(p["samples"] as? Int == 30, "every frame")
@@ -95,11 +95,11 @@ import Testing
 
     /// A crash leaves a fragmented file without its end, often in the middle of a fragment. The
     /// probe counts what can be read: the complete fragments, never more than was written.
-    @Test func measuresAVideoCutShortByACrash() throws {
+    @Test func measuresAVideoCutShortByACrash() async throws {
         let dir = try TempDir()
         let crashed = dir.file("crashed.mp4")
-        try #require(writeTestVideo(dir.file("full.mp4"), frames: 90, fps: 30, crashCopy: crashed), "test video written")
-        let whole = FileProbe.probe(crashed)
+        try #require(await writeTestVideo(dir.file("full.mp4"), frames: 90, fps: 30, crashCopy: crashed), "test video written")
+        let whole = await probe(crashed)
         #expect(whole["error"] == nil, "\(whole)")
         let samples = whole["samples"] as? Int ?? 0
         #expect(samples > 0 && samples <= 90)
@@ -108,7 +108,7 @@ import Testing
         let data = try Data(contentsOf: crashed)
         let cut = dir.file("cut.mp4")
         try data.prefix(data.count - 600).write(to: cut)
-        let p = FileProbe.probe(cut)
+        let p = await probe(cut)
         #expect(p["error"] == nil, "\(p)")
         let left = p["samples"] as? Int ?? 0
         #expect(left > 0 && left < samples, "\(left) of \(samples)")
@@ -116,26 +116,27 @@ import Testing
 
         // Nothing but the header: no samples, an error instead of a length.
         try data.prefix(200).write(to: cut)
-        #expect(FileProbe.probe(cut)["error"] != nil)
+        #expect(await probe(cut)["error"] != nil)
     }
 
-    @Test func reportsWhatItCannotRead() throws {
+    @Test func reportsWhatItCannotRead() async throws {
         let dir = try TempDir()
         try Data("not a movie".utf8).write(to: dir.file("broken.mp4"))
         try Data().write(to: dir.file("empty.m4a"))
-        #expect(FileProbe.probe(dir.file("broken.mp4"))["error"] != nil)
-        #expect(FileProbe.probe(dir.file("empty.m4a"))["error"] != nil)
-        #expect(FileProbe.probe(dir.file("missing.mp4"))["error"] != nil)
-        #expect(FileProbe.probe(dir.file("missing.mp4"))["name"] as? String == "missing.mp4")
+        #expect(await probe(dir.file("broken.mp4"))["error"] != nil)
+        #expect(await probe(dir.file("empty.m4a"))["error"] != nil)
+        #expect(await probe(dir.file("missing.mp4"))["error"] != nil)
+        #expect(await probe(dir.file("missing.mp4"))["name"] as? String == "missing.mp4")
     }
 
-    @Test func runListsMediaFilesOnly() throws {
+    @Test func runListsMediaFilesOnly() async throws {
         let dir = try TempDir()
-        try #require(writeTestVideo(dir.file("screen.mp4"), frames: 3, fps: 30))
+        try #require(await writeTestVideo(dir.file("screen.mp4"), frames: 3, fps: 30))
         try Data("{}".utf8).write(to: dir.file("session.jsonl"))
         try Data("x".utf8).write(to: dir.file("B.MOV"))
-        #expect(FileProbe.run(directory: dir.url.path))
-        #expect(!FileProbe.run(directory: dir.file("nope").path))
+        let listed = await offThePool { FileProbe.run(directory: dir.url.path) }
+        let missing = await offThePool { FileProbe.run(directory: dir.file("nope").path) }
+        #expect(listed && !missing)
     }
 }
 
@@ -162,7 +163,7 @@ import Testing
         #expect(i["kind"] as? String == "mic" && i["sampleRate"] as? Double == 48_000 && i["channels"] as? Int == 1)
         #expect(abs((i["startOffsetMs"] as? Double ?? 0) - 1) < 0.01)
         #expect((i["samples"] as? Int ?? 0) + (i["dropped"] as? Int ?? 0) == (total + 1023) / 1024)
-        let p = FileProbe.probe(dir.file("mic.m4a"))
+        let p = await probe(dir.file("mic.m4a"))
         #expect(p["error"] == nil && p["kind"] as? String == "audio")
         #expect(abs((p["durationMs"] as? Double ?? 0) - 2000) < 100)
         #expect(await audioFormat(dir.file("mic.m4a")) == kAudioFormatOpus)
@@ -183,7 +184,7 @@ import Testing
         try await Task.sleep(nanoseconds: 500_000_000)
         let crashed = dir.file("crashed.mp4")
         try FileManager.default.copyItem(at: dir.file("screen.mp4"), to: crashed)
-        let p = FileProbe.probe(crashed)
+        let p = await probe(crashed)
         #expect(p["error"] == nil, "\(p)")
         let ms = p["durationMs"] as? Double ?? 0
         #expect(ms >= 1900 && ms < 7000, "at least the first fragment, never more than was written: \(ms)")
@@ -191,7 +192,7 @@ import Testing
         let info: [String: Any]?? = await answer { reply in queue.async { w.finish(end: 7, completion: reply) } }
         let i = try #require(info ?? nil)
         #expect(i["error"] == nil && i["width"] as? Int == 64)
-        let full = FileProbe.probe(dir.file("screen.mp4"))
+        let full = await probe(dir.file("screen.mp4"))
         #expect(full["samples"] as? Int == i["samples"] as? Int)
         #expect((full["durationMs"] as? Double ?? 0) > ms)
     }
@@ -240,38 +241,38 @@ import Testing
     @Test func aacBecomesOpusAndKeepsItsLength() async throws {
         let dir = try TempDir()
         let aac = dir.file("aac.m4a")
-        try #require(writeTestSound(aac, seconds: 1.5, format: kAudioFormatMPEG4AAC), "AAC test file written")
+        try #require(await writeTestSound(aac, seconds: 1.5, format: kAudioFormatMPEG4AAC), "AAC test file written")
         let out = dir.file("aac-sound.m4a")
-        let r = AudioExtract.extract(input: aac, output: out)
+        let r = await extract(input: aac, output: out)
         #expect(r["error"] == nil)
         #expect(r["audio"] as? Bool == true && r["converted"] as? Bool == true && r["from"] as? String == "aac")
         #expect(r["file"] as? String == out.path)
         #expect(abs((r["durationMs"] as? Double ?? 0) - 1500) < 60)
         #expect(await audioFormat(out) == kAudioFormatOpus)
 
-        let again = AudioExtract.extract(input: out, output: dir.file("x.m4a"))
+        let again = await extract(input: out, output: dir.file("x.m4a"))
         #expect(again["converted"] as? Bool == false && again["codec"] as? String == "opus", "Opus is left alone")
         #expect(!FileManager.default.fileExists(atPath: dir.file("x.m4a").path))
     }
 
-    @Test func noSoundNoFile() throws {
+    @Test func noSoundNoFile() async throws {
         let dir = try TempDir()
-        try #require(writeTestVideo(dir.file("silent.mp4"), frames: 10, fps: 30))
+        try #require(await writeTestVideo(dir.file("silent.mp4"), frames: 10, fps: 30))
         try Data("text".utf8).write(to: dir.file("notes.mp4"))
         for name in ["silent.mp4", "notes.mp4", "missing.mp4"] {
-            let r = AudioExtract.extract(input: dir.file(name), output: dir.file("out.m4a"))
+            let r = await extract(input: dir.file(name), output: dir.file("out.m4a"))
             #expect(r["audio"] as? Bool == false && r["error"] == nil, "\(name)")
         }
         #expect(!FileManager.default.fileExists(atPath: dir.file("out.m4a").path))
     }
 
     /// A conversion that fails leaves no half-written file behind.
-    @Test func aFailedConversionLeavesNothing() throws {
+    @Test func aFailedConversionLeavesNothing() async throws {
         let dir = try TempDir()
         let aac = dir.file("aac.m4a")
-        try #require(writeTestSound(aac, seconds: 0.5, format: kAudioFormatMPEG4AAC))
+        try #require(await writeTestSound(aac, seconds: 0.5, format: kAudioFormatMPEG4AAC))
         let out = dir.file("no-such-folder/sound.m4a")
-        let r = AudioExtract.extract(input: aac, output: out)
+        let r = await extract(input: aac, output: out)
         #expect(r["error"] != nil && r["converted"] == nil)
         #expect(!FileManager.default.fileExists(atPath: out.path))
     }

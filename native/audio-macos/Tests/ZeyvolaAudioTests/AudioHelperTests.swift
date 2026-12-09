@@ -38,7 +38,7 @@ private func run(_ arguments: [String], readsStdout: Bool = true) async throws -
 
     @Test func aacIsConvertedToOpus() async throws {
         let dir = try TempDir()
-        try #require(writeTestSound(dir.file("phone.m4a"), seconds: 1, format: kAudioFormatMPEG4AAC))
+        try #require(await writeTestSound(dir.file("phone.m4a"), seconds: 1, format: kAudioFormatMPEG4AAC))
         let (exit, a) = try await run(["--extract-audio", dir.file("phone.m4a").path, dir.file("sound.m4a").path])
         #expect(exit == .clean)
         #expect(a?["audio"] as? Bool == true && a?["converted"] as? Bool == true && a?["from"] as? String == "aac")
@@ -48,7 +48,7 @@ private func run(_ arguments: [String], readsStdout: Bool = true) async throws -
 
     @Test func soundTheAppPlaysIsLeftAlone() async throws {
         let dir = try TempDir()
-        try #require(writeTestSound(dir.file("opus.mp4"), seconds: 0.5, format: kAudioFormatOpus))
+        try #require(await writeTestSound(dir.file("opus.mp4"), seconds: 0.5, format: kAudioFormatOpus))
         let (exit, a) = try await run(["--extract-audio", dir.file("opus.mp4").path, dir.file("sound.m4a").path])
         #expect(exit == .clean && a?["converted"] as? Bool == false && a?["codec"] as? String == "opus")
         #expect(!FileManager.default.fileExists(atPath: dir.file("sound.m4a").path))
@@ -56,7 +56,7 @@ private func run(_ arguments: [String], readsStdout: Bool = true) async throws -
 
     @Test func noSound() async throws {
         let dir = try TempDir()
-        try #require(writeTestVideo(dir.file("silent.mp4"), frames: 5, fps: 30))
+        try #require(await writeTestVideo(dir.file("silent.mp4"), frames: 5, fps: 30))
         try Data("text".utf8).write(to: dir.file("notes.mp4"))
         for name in ["silent.mp4", "notes.mp4", "missing.mp4"] {
             let (exit, a) = try await run(["--extract-audio", dir.file(name).path, dir.file("sound.m4a").path])
@@ -66,7 +66,7 @@ private func run(_ arguments: [String], readsStdout: Bool = true) async throws -
 
     @Test func aFailedConversionLeavesNoFile() async throws {
         let dir = try TempDir()
-        try #require(writeTestSound(dir.file("phone.m4a"), seconds: 0.3, format: kAudioFormatMPEG4AAC))
+        try #require(await writeTestSound(dir.file("phone.m4a"), seconds: 0.3, format: kAudioFormatMPEG4AAC))
         let out = dir.file("no-such-folder/sound.m4a")
         let (exit, a) = try await run(["--extract-audio", dir.file("phone.m4a").path, out.path])
         #expect(exit == .code(1) && a?["error"] != nil)
@@ -77,7 +77,7 @@ private func run(_ arguments: [String], readsStdout: Bool = true) async throws -
     /// normally. It used to be killed by SIGPIPE on its answer.
     @Test func aClosedStdoutIsNotFatal() async throws {
         let dir = try TempDir()
-        try #require(writeTestSound(dir.file("phone.m4a"), seconds: 0.3, format: kAudioFormatMPEG4AAC))
+        try #require(await writeTestSound(dir.file("phone.m4a"), seconds: 0.3, format: kAudioFormatMPEG4AAC))
         let (exit, _) = try await run(["--extract-audio", dir.file("phone.m4a").path, dir.file("sound.m4a").path], readsStdout: false)
         #expect(exit == .clean, "\(exit.map(String.init(describing:)) ?? "still running")")
         #expect(FileManager.default.fileExists(atPath: dir.file("sound.m4a").path))

@@ -18,6 +18,11 @@ func answer<T>(within seconds: Double = 15, _ start: (@escaping (T) -> Void) -> 
     }
 }
 
+/// FileProbe.probe and AudioExtract.extract, run off the shared task threads: both wait for a
+/// Swift task with a semaphore (see offThePool).
+func probe(_ url: URL) async -> [String: Any] { await offThePool { FileProbe.probe(url) } }
+func extract(input: URL, output: URL) async -> [String: Any] { await offThePool { AudioExtract.extract(input: input, output: output) } }
+
 /// The lines of a JSON-lines file, parsed.
 func jsonLines(_ url: URL) -> [[String: Any]] {
     let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""

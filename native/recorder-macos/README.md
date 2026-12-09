@@ -33,6 +33,7 @@ Swift Testing ile (araç zincirinin parçası; dış bağımlılık yok). Test k
 - **Süreç olarak:** `swift test`'in derlediği yardımcı borularla başlatılır: `--version`, `--probe-files`, `--extract-audio`, kayıtsız komutlar, stdin'in kapanması, stdout'un kapanması. `ZEYVOLA_RECORDER=bin/zeyvola-recorder swift test` aynı testleri `build.sh`'in evrensel ikilisine karşı çalıştırır.
 - **Test edilemeyenler:** gerçek ekran, kamera, mikrofon ve sistem sesi yakalama ile macOS izin pencereleri (izin ve gerçek aygıt ister; CI makinesinde yoktur). Bunlar `tests/real-capture` ile, izin verilmiş bir Mac'te elle sınanır.
 - CI: `.github/workflows/native-tests.yml`.
+- `FileProbe.probe` ve `AudioExtract.extract` bir Swift görevini semaforla bekler (yardımcının ana iş parçacığında doğru). Testler bunları `offThePool` ile ayrı bir iş parçacığında çağırır. Doğrudan bir testten çağrılırsa, az çekirdekli makinede (CI) bütün test çalıştırması kilitlenir. Yerelde sınamak için test sürecini `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` ile (tek iş parçacıklı havuz) çalıştırın.
 - Bu makinedeki Command Line Tools'ta SwiftPM'nin manifest kitaplığı derleyiciyle uyuşmazsa (`Package.__allocating_init` bağlanamıyor), `swift test`, Xcode'un araç zinciriyle ya da `pm` klasörünün `*.private.swiftinterface` dosyaları çıkarılmış bir kopyasını gösteren `SWIFTPM_CUSTOM_LIBS_DIR` ile çalışır.
 
 ## İzinler
