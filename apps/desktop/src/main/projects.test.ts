@@ -114,6 +114,34 @@ describe('ProjectStore: projects as folders', () => {
   });
 });
 
+// Usage test, 2026-12-10: the app was killed during a recording, and on the next start the recording
+// was not recovered. The start-up recovery reads the project (dirOf) while the project list, loading
+// at the same moment, rescans the folder; the rescan emptied the lookup first, so the recovery got
+// "project not found" and gave up. Opening a project while the list refreshed failed the same way.
+describe('ProjectStore: lookups while the project list is being refreshed', () => {
+  it('a project can be read, opened and added to while list() rescans the folder', async () => {
+    const s = await store();
+    const { id } = await s.create('Kurtarılacak');
+    const listing = s.list();
+    await expect(s.read(id)).resolves.toMatchObject({ id });
+    expect(() => s.dirOf(id)).not.toThrow();
+    await expect(s.appendRecording(id, recording('rec_kurtarilan'))).resolves.toBeDefined();
+    expect((await listing).map((p) => p.id)).toEqual([id]);
+  });
+
+  it('a project created during a rescan stays known; one removed from disk is forgotten by the next scan', async () => {
+    const s = await store();
+    const { id: old } = await s.create('Eski');
+    const listing = s.entries();
+    const { id: fresh } = await s.create('Yeni');
+    await listing;
+    expect(() => s.dirOf(fresh)).not.toThrow();
+    rmSync(s.dirOf(old), { recursive: true });
+    expect((await s.entries()).map((e) => e.id)).toEqual([fresh]);
+    expect(() => s.dirOf(old)).toThrow('Proje bulunamadı');
+  });
+});
+
 describe('ProjectStore: a damaged project.json (power cut on an external drive, a sync app conflict)', () => {
   async function damaged() {
     const s = await store();

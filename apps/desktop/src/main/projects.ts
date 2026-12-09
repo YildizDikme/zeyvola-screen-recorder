@@ -25,8 +25,15 @@ export class ProjectStore {
     await this.scan();
   }
 
+  /**
+   * Looks the folders up again. The lookup is never emptied while the folders are being read:
+   * dirOf() runs at any moment (opening a project, the start-up recovery) and must not fail
+   * because the project list happens to be refreshing. Projects made meanwhile stay known;
+   * those known before and no longer on disk are dropped.
+   */
   private async scan(): Promise<void> {
-    this.dirs.clear();
+    const before = new Set(this.dirs.keys());
+    const found = new Map<string, string>();
     let entries;
     try { entries = await readdir(this.root, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
@@ -34,9 +41,11 @@ export class ProjectStore {
       const dir = join(this.root, e.name);
       try {
         const head = (await readJson(join(dir, PROJECT_FILE))) as { id?: unknown };
-        if (typeof head.id === 'string') this.dirs.set(head.id, dir);
+        if (typeof head.id === 'string') found.set(head.id, dir);
       } catch { /* not a project folder */ }
     }
+    for (const id of before) if (!found.has(id)) this.dirs.delete(id);
+    for (const [id, dir] of found) this.dirs.set(id, dir);
   }
 
   /** Every project folder, freshly scanned. */
