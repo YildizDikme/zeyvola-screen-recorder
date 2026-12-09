@@ -647,12 +647,12 @@ async function addingAnywhere(store: EditorStore, checks: Check[], shot: (name: 
   await frame();
   await click(rowBody('tr-privacy'), 5.2);
   await click(document.querySelector('.tl-seg-screen'), 1.0);
-  // ...and drag on the Microphone row.
-  const mic = document.querySelector('.tl-seg-mic');
-  if (mic) {
-    const a = at(mic, 4.2);
-    const b = at(mic, 4.9);
-    pointer(mic, 'pointerdown', a.x, a.y);
+  // ...and drag on the Camera row.
+  const camSeg = document.querySelector('.tl-seg-camera');
+  if (camSeg) {
+    const a = at(camSeg, 4.2);
+    const b = at(camSeg, 4.9);
+    pointer(camSeg, 'pointerdown', a.x, a.y);
     pointer(window, 'pointermove', a.x + 5, a.y);
     pointer(window, 'pointermove', b.x, b.y);
     pointer(window, 'pointerup', b.x, b.y);
@@ -661,10 +661,10 @@ async function addingAnywhere(store: EditorStore, checks: Check[], shot: (name: 
   const cams = store.project.cameraLayouts;
   const camOk = cams.length === c0.cam + 3 && startsAt(cams, 5.2) && startsAt(cams, 1.0) && startsAt(cams, 4.2);
 
-  // Zoom: press the Microphone clip, then a camera move.
+  // Zoom: press the Camera clip, then a camera move.
   store.setTool('zoom');
   await frame();
-  await click(document.querySelector('.tl-seg-mic'), 0.3);
+  await click(document.querySelector('.tl-seg-camera'), 0.3);
   const x6 = at(rowBody('tr-camlayout'), 6.0).x;
   const camItem = [...document.querySelectorAll('.tl-camera')].find((el) => { const r = el.getBoundingClientRect(); return r.left < x6 && x6 < r.right; });
   await click(camItem ?? null, 6.0);
@@ -840,8 +840,8 @@ async function timelineInteractions(store: EditorStore, checks: Check[]): Promis
     target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, pointerId: 1, pointerType: 'mouse' }));
   const center = (el: Element) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 
-  // 1) Clicking a camera/mic segment selects it and leaves the playhead alone.
-  const seg = document.querySelector('.tl-seg-camera, .tl-seg-mic');
+  // 1) Clicking a camera segment selects it and leaves the playhead alone.
+  const seg = document.querySelector('.tl-seg-camera');
   const p0 = store.getState().playhead;
   if (seg) {
     const c = center(seg);

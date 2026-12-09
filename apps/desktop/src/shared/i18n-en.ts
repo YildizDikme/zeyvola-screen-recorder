@@ -478,8 +478,6 @@ export const EN: Record<string, string> = {
   "Video eklendi: {name}": "Video added: {name}",
   "Bilgisayardan video ekle": "Add a video from your computer",
   "Ekleniyor…": "Adding…",
-  "Video sesi": "Video sound",
-  "Sistem / video sesi": "System / video sound",
   "Üçüncü taraf bileşenler kendi lisanslarıyla dağıtılır; lisansları yukarıdaki “Lisanslar ve üçüncü taraf yazılımlar” bölümündedir.": "Third-party components are distributed under their own licenses, listed in the “Licenses and third-party software” section above.",
   "Lisanslar ve üçüncü taraf yazılımlar": "Licenses and third-party software",
   "Zeyvola aşağıdaki üçüncü taraf bileşenlerle birlikte dağıtılır. Her bileşen kendi lisansına tabidir.": "Zeyvola ships with the third-party components below. Each component is subject to its own license.",

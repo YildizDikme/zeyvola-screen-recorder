@@ -360,9 +360,7 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 .tl-item.is-selected { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
 .tl-seg { top: 4px; bottom: 4px; background: rgba(var(--track-screen-rgb), 0.35); border: 1px solid rgba(var(--track-screen-rgb), 0.55); color: #e1edff; }
 .tl-seg-camera { background: rgba(var(--track-camera-rgb), 0.22); border-color: rgba(var(--track-camera-rgb), 0.4); cursor: default; }
-.tl-seg-mic, .tl-seg-system { background: rgba(var(--track-audio-rgb), 0.2); border-color: rgba(var(--track-audio-rgb), 0.38); cursor: default; }
 .tl-seg.is-selected { border-color: var(--text); box-shadow: 0 0 0 1px var(--text); }
-.tl-wave { position: absolute; inset: 6px 4px; background: repeating-linear-gradient(90deg, rgba(var(--track-audio-rgb), 0.55) 0 1px, transparent 1px 3px); mask: linear-gradient(transparent, #000 30%, #000 70%, transparent); opacity: 0.6; }
 .tl-playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); z-index: 7; pointer-events: none; }
 .tl-playhead-knob { position: absolute; top: 20px; left: -6px; width: 13px; height: 13px; border-radius: 3px 3px 7px 7px; background: var(--accent); pointer-events: auto; cursor: ew-resize; }
 .timeline.is-cutting .tl-row-body, .timeline.is-cutting .tl-item, .timeline.is-cutting .tl-seg, .timeline.is-cutting .tl-grip {
@@ -477,8 +475,6 @@ body { letter-spacing: -0.003em; }
 .tl-privacy { background: repeating-linear-gradient(135deg, rgba(var(--track-privacy-rgb), 0.42), rgba(var(--track-privacy-rgb), 0.42) 6px, rgba(var(--track-privacy-rgb), 0.24) 6px, rgba(var(--track-privacy-rgb), 0.24) 12px); border-color: rgba(var(--track-privacy-rgb), 0.7); }
 .tl-seg { background: linear-gradient(180deg, rgba(var(--track-screen-rgb), 0.42), rgba(var(--track-screen-rgb), 0.3)); border-color: rgba(var(--track-screen-rgb), 0.65); }
 .tl-seg-camera { background: rgba(var(--track-camera-rgb), 0.2); border-color: rgba(var(--track-camera-rgb), 0.42); }
-.tl-seg-mic, .tl-seg-system { background: rgba(var(--track-audio-rgb), 0.14); border-color: rgba(var(--track-audio-rgb), 0.36); }
-.tl-wave { background: repeating-linear-gradient(90deg, rgba(var(--track-audio-rgb), 0.6) 0 1px, transparent 1px 3px); }
 .tl-item.is-selected, .tl-seg.is-selected { border-color: var(--white); box-shadow: 0 0 0 1px var(--white), 0 0 0 4px rgba(255, 255, 255, 0.08); }
 .tl-activity span { background: var(--accent); }
 .tl-playhead { background: var(--accent); box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6); }

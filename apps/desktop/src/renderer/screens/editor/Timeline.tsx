@@ -416,11 +416,10 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
     } : undefined,
   })));
 
-  const hasKind = (k: 'camera' | 'mic' | 'system') => Object.values(project.recordings).some((r) => r.sources[k]);
-  // Videos added from the computer carry their sound on this row too.
-  const soundFrom = Object.values(project.recordings).filter((r) => r.sources.system).map((r) => r.capture.backend === 'import');
-  const systemLabel = soundFrom.every(Boolean) ? t("Video sesi") : soundFrom.some(Boolean) ? t("Sistem / video sesi") : t("Sistem sesi");
-  const segmentBlocks = (kind: 'screen' | 'camera' | 'mic' | 'system') => placements.map((pl) => {
+  const hasKind = (k: 'camera') => Object.values(project.recordings).some((r) => r.sources[k]);
+  // Sound has no rows of its own: it is cut, trimmed and moved with these clips, and its levels,
+  // muting and sync are set in the Ses panel. Recording and export are unaffected.
+  const segmentBlocks = (kind: 'screen' | 'camera') => placements.map((pl) => {
     const rec = project.recordings[pl.segment.recordingId];
     if (!rec?.sources[kind]) return null;
     const selected = selection?.kind === 'segment' && selection.id === pl.segment.id;
@@ -438,7 +437,6 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
         {main && <span className="tl-grip start" onPointerDown={(e) => press(e, { kind: 'segment', id: pl.segment.id, mode: 'start', start0: pl.segment.sourceStart, end0: pl.segment.sourceEnd })} />}
         {main && <span className="tl-label">{formatTimecode(pl.timelineEnd - pl.timelineStart)}</span>}
         {main && <span className="tl-grip end" onPointerDown={(e) => press(e, { kind: 'segment', id: pl.segment.id, mode: 'end', start0: pl.segment.sourceStart, end0: pl.segment.sourceEnd })} />}
-        {(kind === 'mic' || kind === 'system') && <span className="tl-wave" />}
       </div>
     );
   });
@@ -540,8 +538,6 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
             </button>
           </>)}
           {hasKind('camera') && row(t("Kamera"), 'camera', 'tr-camera', 26, segmentBlocks('camera'))}
-          {hasKind('mic') && row(t("Mikrofon"), 'mic', 'tr-mic', 26, segmentBlocks('mic'))}
-          {hasKind('system') && row(systemLabel, 'speaker', 'tr-system', 26, segmentBlocks('system'))}
           {addLane && addHover !== null && !draft && (
             <div className={`tl-addline tl-addline-${addLane}`} style={{ left: LABEL_W + x(addHover) }}>
               <span className="tl-addline-label">
@@ -550,11 +546,11 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
             </div>
           )}
           {cutting && cutAt !== null && (
-          <PlayheadHit store={store} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
             <div className="tl-cutline" style={{ left: LABEL_W + x(cutAt) }}>
               <span className="tl-cutline-label mono">{formatTimecode(cutAt, project.sequence.fps)}</span>
             </div>
           )}
+          <PlayheadHit store={store} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
           <PlayheadLine store={store}>
             <span className="tl-playhead-knob" title={t("Oynatma imlecini sürükleyin")} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
           </PlayheadLine>
