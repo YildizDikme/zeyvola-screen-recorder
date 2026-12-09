@@ -35,6 +35,9 @@ jobs:
       OUT: ${{ github.workspace }}/out-ci
       # Electron's download cache (electron/install.js, tools/electron-artifacts.mjs), outside the checkout.
       electron_config_cache: ${{ github.workspace }}/.cache/ci-electron
+      # No graphics card here: the app's test runs may use Chromium's software WebGL (SwiftShader).
+      # Read by main.ts in test runs only (--smoke); the app itself never turns it on.
+      ZEYVOLA_TEST_SOFTWARE_GL: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -202,6 +205,18 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs smoke --no-build --out "$OUT/dev" --timeout 20
+
+      # Diagnostic only, not part of the verdict: what the X11 capturer offers on this display (sources,
+      # display ids, getDisplayMedia with and without the app's constraints) and Chromium's own log
+      # of it, in out-ci/linux-capture-probe.txt.
+      - name: X11 yakalama tanısı / X11 capture probe (diagnostic)
+        continue-on-error: true
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" apps/desktop/node_modules/electron/dist/electron \
+            --enable-logging=stderr --vmodule='*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2' \
+            tests/real-capture-web/linux-capture-probe.cjs > "$OUT/linux-capture-probe.txt" 2>&1 || true
+          grep -vE 'dbus|ALSA lib|alsa_util' "$OUT/linux-capture-probe.txt" | tail -60
 
       - name: Kaldırma / remove
         id: remove
