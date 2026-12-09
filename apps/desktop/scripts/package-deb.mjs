@@ -16,8 +16,8 @@
 //   /usr/share/doc/zeyvola/copyright, changelog.Debian.gz, /usr/share/lintian/overrides/zeyvola
 //
 // Maintainer ("Ad <e-posta>", Debian Policy 5.6.2): --maintainer, else ZEYVOLA_DEB_MAINTAINER, else
-// the "author" of apps/desktop/package.json when it has that form. Without one the script stops: no
-// address is made up.
+// "maintainer" in apps/desktop/package.json (the developer's GitHub noreply address, so no personal
+// address is published). Without a valid one the script stops: no address is made up.
 //
 // Output: apps/desktop/out/<profile>/zeyvola_<version>-1_<amd64|arm64>.deb, then the package is read
 // back and checked (tools/linux-deb.mjs).
@@ -40,9 +40,9 @@ const arch = arg('arch', process.arch);
 if (process.platform !== 'linux') throw new Error('.deb paketi Linux üzerinde derlenir (dpkg-deb)');
 
 const pkg = JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'));
-const maintainer = maintainerOf(arg('maintainer'), process.env.ZEYVOLA_DEB_MAINTAINER, pkg.author);
+const maintainer = maintainerOf(arg('maintainer'), process.env.ZEYVOLA_DEB_MAINTAINER, pkg.maintainer);
 if (!maintainer) {
-  throw new Error('Debian paketinin sorumlusu (Maintainer) "Ad <e-posta>" biçiminde verilmedi: --maintainer, ZEYVOLA_DEB_MAINTAINER ya da apps/desktop/package.json "author". Uydurma adres yazılmaz.');
+  throw new Error('Debian paketinin sorumlusu (Maintainer) "Ad <e-posta>" biçiminde verilmedi: --maintainer, ZEYVOLA_DEB_MAINTAINER ya da apps/desktop/package.json "maintainer". Uydurma adres yazılmaz.');
 }
 const version = `${pkg.version}-1`;
 const folder = join(appDir, 'out', profile, `linux-${arch}`);

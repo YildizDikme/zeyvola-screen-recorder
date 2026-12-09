@@ -151,7 +151,7 @@ There is no Linux download in the 0.1.0 release yet. A `.deb` package for Debian
 
 ```bash
 pnpm install
-pnpm package:deb -- --maintainer "Your Name <you@example.org>"
+pnpm package:deb
 sudo apt install ./apps/desktop/out/mp4/zeyvola_0.1.0-1_amd64.deb
 ```
 
@@ -358,7 +358,7 @@ Dışa aktardığınız videolar kaydettiğiniz yerde kalır. macOS'ta **Sistem 
 
 ```bash
 pnpm install
-pnpm package:deb -- --maintainer "Adınız <siz@example.org>"
+pnpm package:deb
 sudo apt install ./apps/desktop/out/mp4/zeyvola_0.1.0-1_amd64.deb
 ```
 

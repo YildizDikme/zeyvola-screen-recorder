@@ -35,9 +35,6 @@ jobs:
       OUT: ${{ github.workspace }}/out-ci
       # Electron's download cache (electron/install.js, tools/electron-artifacts.mjs), outside the checkout.
       electron_config_cache: ${{ github.workspace }}/.cache/ci-electron
-      # Test builds only: a .deb needs a maintainer "Name <address>" and the release one is not in the
-      # repository yet. ".invalid" (RFC 2606) can never be a real address.
-      ZEYVOLA_DEB_MAINTAINER: 'Zeyvola CI test build <ci@zeyvola.invalid>'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -135,6 +132,8 @@ jobs:
         continue-on-error: true
         run: |
           dpkg-deb -I "$DEB" | tee "$OUT/deb-info.txt"
+          # The maintainer is the one in apps/desktop/package.json (a GitHub noreply address).
+          test "$(dpkg-deb -f "$DEB" Maintainer)" = "$(node -p "require('./apps/desktop/package.json').maintainer")"
           dpkg-deb -c "$DEB" > "$OUT/deb-contents.txt"
           grep -E ' \./usr/lib/zeyvola/chrome-sandbox$' "$OUT/deb-contents.txt"
           node tools/linux-deb.mjs "$DEB"

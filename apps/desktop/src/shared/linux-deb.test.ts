@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DEVELOPER } from './brand';
 import { DEPENDS, REQUIRED_FILES, debControl, debProblems, desktopEntry, maintainerOf, parseListing } from '../../../../tools/linux-deb.mjs';
 
 const fieldsOf = (control: string): Record<string, string> => {
@@ -43,6 +46,17 @@ describe('.deb control fields', () => {
     expect(maintainerOf('<a@b.org>')).toBeNull();
     expect(maintainerOf('Name <not-an-address>')).toBeNull();
     expect(() => debControl({ version: '0.1.0-1', arch: 'x64', maintainer: 'Yıldız Dikme', installedKb: 1, homepage: 'https://example.org' })).toThrow(/Maintainer/);
+  });
+
+  it('publishes the developer with a GitHub noreply address only (apps/desktop/package.json "maintainer")', () => {
+    const desktop = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as { author: string; maintainer?: string };
+    const m = maintainerOf(desktop.maintainer);
+    expect(m).not.toBeNull();
+    expect(m!.startsWith(`${DEVELOPER} <`)).toBe(true);
+    // A personal address must never end up in a package: GitHub's private commit address only.
+    expect(m).toMatch(/ <\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com>$/);
+    // The author stays the bare name (macOS and Windows copyright lines, brand.test.ts).
+    expect(desktop.author).toBe(DEVELOPER);
   });
 
   it('writes a control file the checks accept', () => {
