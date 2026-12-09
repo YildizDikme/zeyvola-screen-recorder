@@ -1,275 +1,174 @@
 #!/usr/bin/env node
-// Builds a Debian/Ubuntu (.deb) package of Zeyvola for Linux (amd64 or arm64).
+// Builds the Debian/Ubuntu package (.deb) of Zeyvola from the Linux package folder that
+// package.mjs writes (apps/desktop/out/<profile>/linux-<arch>/, codec-audited there). Nothing is
+// downloaded here beyond what package.mjs fetches, and no dependency is added: dpkg-deb builds it.
 //
-//   node apps/desktop/scripts/package-deb.mjs [--arch x64|arm64] [--skip-build] [--out <dir>]
+//   node apps/desktop/scripts/package-deb.mjs [--profile mp4] [--arch x64|arm64] [--skip-package] [--maintainer "Ad <e-posta>"]
 //
+// Installed layout (Debian Policy, FHS):
+//   /usr/lib/zeyvola/                 the package folder: Electron, the codec-free libffmpeg.so, the app,
+//                                     Electron's LICENSE and LICENSES.chromium.html, resources/licenses/
+//   /usr/lib/zeyvola/chrome-sandbox   root:root 4755. Chromium's setuid sandbox helper, used where
+//                                     unprivileged user namespaces are blocked (Ubuntu 23.10+). The
+//                                     sandbox stays on; the app is never started with --no-sandbox.
+//   /usr/bin/zeyvola                  link to /usr/lib/zeyvola/zeyvola
+//   /usr/share/applications/zeyvola.desktop, /usr/share/icons/hicolor/<n>x<n>/apps/zeyvola.png
+//   /usr/share/doc/zeyvola/copyright, changelog.Debian.gz, /usr/share/lintian/overrides/zeyvola
+//
+// Maintainer ("Ad <e-posta>", Debian Policy 5.6.2): --maintainer, else ZEYVOLA_DEB_MAINTAINER, else
+// the "author" of apps/desktop/package.json when it has that form. Without one the script stops: no
+// address is made up.
+//
+// Output: apps/desktop/out/<profile>/zeyvola_<version>-1_<amd64|arm64>.deb, then the package is read
+// back and checked (tools/linux-deb.mjs).
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import {
-  chmodSync,
-  copyFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const root = resolve(appDir, '..', '..');
+const { debArch, debControl, debProblems, desktopEntry, maintainerOf, readDeb } = await import(pathToFileURL(join(root, 'tools', 'linux-deb.mjs')).href);
 
-const arg = (name, fallback) => {
-  const i = process.argv.indexOf(`--${name}`);
-  return i >= 0 ? process.argv[i + 1] : fallback;
-};
-
-const arch = arg('arch', process.arch === 'x64' ? 'x64' : process.arch);
-if (!['x64', 'arm64'].includes(arch)) throw new Error('--arch x64 | arm64');
-const debArch = arch === 'x64' ? 'amd64' : 'arm64';
-
-const { artifact, cached, extractZip, ELECTRON_VERSION } = await import(
-  pathToFileURL(join(root, 'tools', 'electron-artifacts.mjs')).href
-);
-const { writeDist } = await import(pathToFileURL(join(root, 'tools', 'third-party-notices.mjs')).href);
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : fallback; };
+const profile = arg('profile', 'mp4');
+const arch = arg('arch', process.arch);
+if (process.platform !== 'linux') throw new Error('.deb paketi Linux üzerinde derlenir (dpkg-deb)');
 
 const pkg = JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'));
-const version = pkg.version;
-const outDir = resolve(arg('out', join(appDir, 'out', 'deb')));
-mkdirSync(outDir, { recursive: true });
-
-const debFileName = `zeyvola_${version}_${debArch}.deb`;
-const debPath = join(outDir, debFileName);
-
-console.log(`Bileşenler hazırlanıyor: Zeyvola ${version} (.deb ${debArch})...`);
-
-// 1) Build the desktop app
-if (!process.argv.includes('--skip-build')) {
-  console.log('Uygulama derleniyor (pnpm build)...');
-  execFileSync('pnpm', ['run', 'build'], { cwd: appDir, stdio: 'inherit' });
+const maintainer = maintainerOf(arg('maintainer'), process.env.ZEYVOLA_DEB_MAINTAINER, pkg.author);
+if (!maintainer) {
+  throw new Error('Debian paketinin sorumlusu (Maintainer) "Ad <e-posta>" biçiminde verilmedi: --maintainer, ZEYVOLA_DEB_MAINTAINER ya da apps/desktop/package.json "author". Uydurma adres yazılmaz.');
 }
+const version = `${pkg.version}-1`;
+const folder = join(appDir, 'out', profile, `linux-${arch}`);
 
-// 2) Official artifacts
-const zip = async (spec) => cached(spec) ?? artifact(spec);
-const electronZip = await zip(`electron:linux:${arch}`);
-const ffmpegZip = await zip(`ffmpeg:linux:${arch}`);
-if (!electronZip) throw new Error(`Electron zip bulunamadı: electron:linux:${arch}`);
-if (!ffmpegZip) throw new Error(`FFmpeg zip bulunamadı: ffmpeg:linux:${arch}`);
+// 1) The package folder (build, official Electron + codec-free FFmpeg, notices, codec audit).
+if (!process.argv.includes('--skip-package')) {
+  execFileSync(process.execPath, [join(here, 'package.mjs'), '--platform', 'linux', '--arch', arch, '--profile', profile], { stdio: 'inherit' });
+}
+if (!existsSync(join(folder, 'zeyvola'))) throw new Error(`Linux paket klasörü yok: ${folder} (package.mjs --platform linux)`);
 
-// 3) Create staging layout
+// 2) Staging tree.
 const stage = mkdtempSync(join(tmpdir(), 'zeyvola-deb-'));
-chmodSync(stage, 0o755);
-const optDir = join(stage, 'opt', 'zeyvola');
-const binDir = join(stage, 'usr', 'bin');
-const appsDir = join(stage, 'usr', 'share', 'applications');
-const debianDir = join(stage, 'DEBIAN');
+const lib = join(stage, 'usr', 'lib', 'zeyvola');
+const share = join(stage, 'usr', 'share');
+mkdirSync(dirname(lib), { recursive: true });
+cpSync(folder, lib, { recursive: true, verbatimSymlinks: true });
+mkdirSync(join(stage, 'usr', 'bin'), { recursive: true });
+symlinkSync('../lib/zeyvola/zeyvola', join(stage, 'usr', 'bin', 'zeyvola'));
 
-mkdirSync(optDir, { recursive: true });
-mkdirSync(binDir, { recursive: true });
-mkdirSync(appsDir, { recursive: true });
-mkdirSync(debianDir, { recursive: true });
-chmodSync(debianDir, 0o755);
+mkdirSync(join(share, 'applications'), { recursive: true });
+writeFileSync(join(share, 'applications', 'zeyvola.desktop'), desktopEntry());
 
-// Unpack electron into /opt/zeyvola
-console.log('Electron ikilileri açılıyor...');
-extractZip(electronZip, optDir);
-
-// Replace ffmpeg with the official build without proprietary codecs
-const ffmpegWork = mkdtempSync(join(tmpdir(), 'zeyvola-deb-ffmpeg-'));
-extractZip(ffmpegZip, ffmpegWork);
-cpSync(join(ffmpegWork, 'libffmpeg.so'), join(optDir, 'libffmpeg.so'));
-rmSync(ffmpegWork, { recursive: true, force: true });
-
-// Rename electron binary to zeyvola
-renameSync(join(optDir, 'electron'), join(optDir, 'zeyvola'));
-chmodSync(join(optDir, 'zeyvola'), 0o755);
-
-// Ensure chrome-sandbox exists with proper mode
-if (existsSync(join(optDir, 'chrome-sandbox'))) {
-  chmodSync(join(optDir, 'chrome-sandbox'), 0o4755);
-}
-
-// Remove default_app.asar
-const resources = join(optDir, 'resources');
-rmSync(join(resources, 'default_app.asar'), { force: true });
-
-// Copy bundled app into resources/app
-const appResources = join(resources, 'app');
-mkdirSync(appResources, { recursive: true });
-writeFileSync(
-  join(appResources, 'package.json'),
-  `${JSON.stringify(
-    {
-      name: pkg.name,
-      productName: pkg.productName,
-      version: pkg.version,
-      description: pkg.description,
-      main: pkg.main,
-      private: true,
-    },
-    null,
-    2
-  )}\n`
-);
-cpSync(join(appDir, 'dist'), join(appResources, 'dist'), {
-  recursive: true,
-  filter: (src) => !src.endsWith('.map'),
-});
-
-// Write notices and licenses
-console.log('Lisans ve dağıtım bildirimleri oluşturuluyor...');
-const { problems } = writeDist(join(appResources, 'dist'), root, {
-  electronDist: optDir,
-  profile: 'mp4',
-  platform: 'linux',
-});
-if (problems.length) {
-  for (const p of problems) console.error(`  ✗ ${p}`);
-  throw new Error('Lisans bildirimleri eksik; paket tamamlanmadı');
-}
-
-cpSync(join(appResources, 'dist', 'licenses'), join(resources, 'licenses'), { recursive: true });
-copyFileSync(join(root, 'LICENSE'), join(optDir, 'LICENSE.md'));
-copyFileSync(join(root, 'NOTICE'), join(optDir, 'NOTICE.txt'));
-copyFileSync(join(root, 'README.md'), join(optDir, 'README.md'));
-writeFileSync(
-  join(resources, 'licenses', 'DISTRIBUTION.json'),
-  `${JSON.stringify(
-    {
-      app: pkg.version,
-      profile: 'mp4',
-      platform: 'linux',
-      arch,
-      electron: ELECTRON_VERSION,
-      ffmpeg: 'electron-official-without-proprietary-codecs',
-    },
-    null,
-    1
-  )}\n`
-);
-
-// 4) Launcher script in /usr/bin/zeyvola
-const launcherPath = join(binDir, 'zeyvola');
-writeFileSync(
-  launcherPath,
-  `#!/bin/sh
-exec /opt/zeyvola/zeyvola "$@"
-`
-);
-chmodSync(launcherPath, 0o755);
-
-// 5) Desktop entry in /usr/share/applications/zeyvola.desktop
-const desktopEntry = `[Desktop Entry]
-Name=Zeyvola
-Comment=Screen recording and video editing
-Exec=/opt/zeyvola/zeyvola %U
-Terminal=false
-Type=Application
-Icon=zeyvola
-StartupWMClass=Zeyvola
-Categories=AudioVideo;Recorder;Video;AudioVideoEditing;
-MimeType=application/x-zeyvola-project;
-`;
-writeFileSync(join(appsDir, 'zeyvola.desktop'), desktopEntry);
-chmodSync(join(appsDir, 'zeyvola.desktop'), 0o644);
-
-// 6) Generate application icons for hicolor theme
-console.log('Uygulama simgeleri oluşturuluyor...');
+// Icons: the app's own procedural icon (src/main/png.ts), drawn at each size the desktop asks for.
 const req = createRequire(join(appDir, 'package.json'));
-const esbuild = req('esbuild');
-const res = esbuild.buildSync({
-  entryPoints: [join(appDir, 'src', 'main', 'png.ts')],
-  write: false,
-  format: 'cjs',
-});
-const tmpIconJs = join(tmpdir(), `zeyvola-icon-${Date.now()}.cjs`);
-writeFileSync(tmpIconJs, res.outputFiles[0].text);
-const { appIcon } = req(tmpIconJs);
-rmSync(tmpIconJs, { force: true });
-
-for (const size of [512, 256, 128, 64, 48, 32]) {
-  const iconDir = join(stage, 'usr', 'share', 'icons', 'hicolor', `${size}x${size}`, 'apps');
-  mkdirSync(iconDir, { recursive: true });
-  writeFileSync(join(iconDir, 'zeyvola.png'), appIcon(size));
+const iconWork = mkdtempSync(join(tmpdir(), 'zeyvola-icon-'));
+const iconJs = join(iconWork, 'png.cjs');
+writeFileSync(iconJs, req('esbuild').buildSync({ entryPoints: [join(appDir, 'src', 'main', 'png.ts')], bundle: true, platform: 'node', format: 'cjs', write: false }).outputFiles[0].text);
+const { appIcon } = req(iconJs);
+for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+  const dir = join(share, 'icons', 'hicolor', `${size}x${size}`, 'apps');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'zeyvola.png'), appIcon(size));
 }
+rmSync(iconWork, { recursive: true, force: true });
 
-// 7) Calculate Installed-Size in KB
-let installedSizeBytes = 0;
-function walkSize(dir) {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      walkSize(full);
-    } else if (entry.isFile() || entry.isSymbolicLink()) {
-      installedSizeBytes += statSync(full).size;
-    }
-  }
-}
-walkSize(stage);
-const installedSizeKb = Math.ceil(installedSizeBytes / 1024);
+// /usr/share/doc/zeyvola: copyright (machine-readable format 1.0) and changelog (Debian Policy 12.5, 12.7).
+const doc = join(share, 'doc', 'zeyvola');
+mkdirSync(doc, { recursive: true });
+const indent = (text) => text.replace(/\r\n/g, '\n').trimEnd().split('\n').map((l) => (l.trim() ? ` ${l}` : ' .')).join('\n');
+const copyright = `Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Zeyvola
+Upstream-Contact: ${maintainer}
+Source: ${pkg.homepage}
 
-// 8) Write DEBIAN/control
-const control = `Package: zeyvola
-Version: ${version}
-Section: video
-Priority: optional
-Architecture: ${debArch}
-Maintainer: ${pkg.author}
-Installed-Size: ${installedSizeKb}
-Depends: libasound2, libatk-bridge2.0-0, libatk1.0-0, libc6, libcairo2, libcups2, libdbus-1-3, libexpat1, libfontconfig1, libgbm1, libgcc1, libglib2.0-0, libgtk-3-0, libnspr4, libnss3, libpango-1.0-0, libpangocairo-1.0-0, libstdc++6, libx11-6, libx11-xcb1, libxcb1, libxcomposite1, libxcursor1, libxdamage1, libxext6, libxfixes3, libxi6, libxrandr2, libxrender1, libxss1, libxtst6
-Description: Screen recording and video editing
- Record your screen, camera and microphone separately - then shape the video afterwards:
- automatic zoom from your clicks, privacy masks, camera layout and vertical formats, all on your own computer.
+Files: *
+Copyright: Electron contributors, GitHub Inc., The Chromium Authors and the authors
+ listed in /usr/lib/zeyvola/LICENSES.chromium.html
+License: MIT and Chromium-notices
+Comment: Electron ${readFileSync(join(folder, 'version'), 'utf8').trim()} with the Chromium, Node.js and FFmpeg components it
+ contains. libffmpeg.so is Electron's official build without proprietary codecs
+ (LGPL-2.1-or-later): /usr/lib/zeyvola/resources/licenses/FFMPEG-LGPL.md.
+
+Files: usr/lib/zeyvola/resources/app/* usr/share/applications/* usr/share/icons/*
+Copyright: 2026 ${pkg.author}
+License: PolyForm-Shield-1.0.0
+Comment: The npm packages bundled with the app and their licenses:
+ /usr/lib/zeyvola/resources/licenses/THIRD_PARTY_NOTICES.md
+
+License: MIT
+${indent(readFileSync(join(folder, 'LICENSE'), 'utf8'))}
+
+License: Chromium-notices
+ The licenses of Chromium's components, with their full texts, are in
+ /usr/lib/zeyvola/LICENSES.chromium.html (Electron's file for this platform,
+ also /usr/lib/zeyvola/resources/licenses/LICENSES.chromium.html).
+
+License: PolyForm-Shield-1.0.0
+${indent(readFileSync(join(root, 'LICENSE'), 'utf8'))}
+ .
+${indent(readFileSync(join(root, 'NOTICE'), 'utf8'))}
 `;
-writeFileSync(join(debianDir, 'control'), control);
-chmodSync(join(debianDir, 'control'), 0o644);
+writeFileSync(join(doc, 'copyright'), copyright);
+// The date of the commit being packaged, so the same commit gives the same changelog.
+const epoch = Number(process.env.SOURCE_DATE_EPOCH ?? execFileSync('git', ['log', '-1', '--format=%ct'], { cwd: root, encoding: 'utf8' }).trim());
+const changelog = `zeyvola (${version}) unstable; urgency=medium
 
-// 9) Normalize directory & file permissions
-function normalizePerms(dir) {
+  * Zeyvola ${pkg.version} for Linux. Changes: /usr/lib/zeyvola/resources/app is built
+    from ${pkg.homepage} (CHANGELOG.md).
+
+ -- ${maintainer}  ${new Date(epoch * 1000).toUTCString().replace(/GMT$/, '+0000')}
+`;
+writeFileSync(join(doc, 'changelog.Debian.gz'), gzipSync(changelog, { level: 9 }));
+
+// Lintian: what an Electron app is, said once (each line names why).
+mkdirSync(join(share, 'lintian', 'overrides'), { recursive: true });
+writeFileSync(join(share, 'lintian', 'overrides', 'zeyvola'), [
+  '# Chromium\'s setuid sandbox helper: the sandbox where user namespaces are blocked.',
+  'zeyvola: elevated-privileges 4755 root/root [usr/lib/zeyvola/chrome-sandbox]',
+  '# Electron\'s own build of Chromium\'s libraries, loaded from the application folder only.',
+  'zeyvola: embedded-library *',
+  'zeyvola: shared-library-lacks-prerequisites *',
+  'zeyvola: unstripped-binary-or-object *',
+  'zeyvola: hardening-no-fortify-functions *',
+  '# Electron app, no manual page: zeyvola takes no command-line options of its own.',
+  'zeyvola: no-manual-page [usr/bin/zeyvola]',
+  '',
+].join('\n'));
+
+// 3) Modes: directories 755, executables 755, chrome-sandbox 4755, everything else 644
+// (shared libraries included, as Debian Policy 8.1 asks). dpkg-deb --root-owner-group makes root own all.
+const executables = new Set(['zeyvola', 'chrome_crashpad_handler']);
+function modes(dir) {
   chmodSync(dir, 0o755);
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      normalizePerms(full);
-    } else if (entry.isFile()) {
-      if (entry.name === 'chrome-sandbox') {
-        chmodSync(full, 0o4755);
-      } else if (entry.name === 'zeyvola' || entry.name.endsWith('.so') || entry.name.endsWith('.so.1') || entry.name === 'chrome_crashpad_handler') {
-        chmodSync(full, 0o755);
-      } else {
-        chmodSync(full, 0o644);
-      }
-    }
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) continue;
+    if (e.isDirectory()) { modes(p); continue; }
+    const inLib = dirname(p) === lib;
+    chmodSync(p, inLib && e.name === 'chrome-sandbox' ? 0o4755 : inLib && executables.has(e.name) ? 0o755 : 0o644);
   }
 }
-normalizePerms(stage);
+modes(stage);
 
-// 10) Build the .deb using dpkg-deb
-console.log(`Paket üretiliyor: ${debPath}...`);
-execFileSync('dpkg-deb', ['--build', '--root-owner-group', stage, debPath], { stdio: 'inherit' });
+let bytes = 0;
+const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else bytes += lstatSync(p).size; } };
+walk(stage);
+mkdirSync(join(stage, 'DEBIAN'), { mode: 0o755 });
+writeFileSync(join(stage, 'DEBIAN', 'control'), debControl({ version, arch, maintainer, installedKb: Math.ceil(bytes / 1024), homepage: pkg.homepage }), { mode: 0o644 });
 
-// Cleanup staging directory
+// 4) Build and check.
+const deb = join(appDir, 'out', profile, `zeyvola_${version}_${debArch(arch)}.deb`);
+rmSync(deb, { force: true });
+execFileSync('dpkg-deb', ['--build', '--root-owner-group', '-Zxz', stage, deb], { stdio: 'inherit', env: { ...process.env, SOURCE_DATE_EPOCH: String(epoch) } });
 rmSync(stage, { recursive: true, force: true });
 
-// 10) Summary and checksum
-const debSize = statSync(debPath).size;
-const debSha = createHash('sha256').update(readFileSync(debPath)).digest('hex');
-
-console.log('\n========================================');
-console.log('✓ .deb paketi başarıyla üretildi!');
-console.log(`Dosya: ${debPath}`);
-console.log(`Boyut: ${(debSize / (1024 * 1024)).toFixed(2)} MB (${debSize} bytes)`);
-console.log(`SHA-256: ${debSha}`);
-console.log('========================================\n');
-
-// Verify package contents
-execFileSync('dpkg-deb', ['-I', debPath], { stdio: 'inherit' });
+const problems = debProblems(readDeb(deb));
+for (const p of problems) console.error(`  ✗ ${p}`);
+if (problems.length) throw new Error('.deb paketi denetimden geçmedi');
+console.log(`Paket: ${deb} (${(statSync(deb).size / 1048576).toFixed(1)} MB)`);
