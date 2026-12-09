@@ -152,7 +152,7 @@ Linux support is a **preview**: no ready-made package has been published yet, bu
 ```bash
 pnpm install
 pnpm package:deb
-sudo apt install ./apps/desktop/out/mp4/zeyvola_0.1.0-1_amd64.deb
+sudo apt install ./apps/desktop/out/mp4/zeyvola_*_amd64.deb
 ```
 
 - **Tried:** X11 on Ubuntu 24.04 x64, by the automated tests on GitHub's machine: install with `apt`, a real recording of the screen, and an export.
@@ -360,7 +360,7 @@ Linux desteği bir **önizleme**: hazır paket henüz yayımlanmadı, kaynaktan 
 ```bash
 pnpm install
 pnpm package:deb
-sudo apt install ./apps/desktop/out/mp4/zeyvola_0.1.0-1_amd64.deb
+sudo apt install ./apps/desktop/out/mp4/zeyvola_*_amd64.deb
 ```
 
 - **Denenen:** X11'de, Ubuntu 24.04 x64'te, GitHub'ın makinesindeki otomatik testlerle: `apt` ile kurulum, ekranın gerçek kaydı ve dışa aktarma.
