@@ -24,7 +24,8 @@ import { Mp4Writer } from '@zeyvola/media-web';
 import { PROFILE, DIST } from '../../shared/distribution';
 import { api } from '../api';
 import { renderStill } from '../export/exporter';
-import { colorDistance, darkBands, findSquare, isFound, meanColor, type Pixels, type SquareFound } from './frame-measure';
+import { colorDistance, darkBands, findSquare, findTestWindow, isFound, meanColor, type Pixels, type SquareFound, type WindowFound } from './frame-measure';
+import { TEST_WINDOW } from '../../shared/test-window';
 import type { EditorStore } from '../state/editor-store';
 import { avcProfileName, compareFrames, mp4Tracks, sharpness } from './mp4-stats';
 import { t } from '../i18n';
@@ -60,6 +61,14 @@ export async function runUiTest(): Promise<unknown> {
   const env = await invoke<{ realCapture: boolean; only: string | null; expectRoute: string | null }>('smoke:realRecording', { op: 'env' });
   /** ZEYVOLA_UITEST_ONLY=export: only the project list and the export steps (CI's extra runs). */
   const editing = env.only !== 'export';
+  // ZEYVOLA_UITEST_ONLY=window (with ZEYVOLA_TEST_REAL_CAPTURE=1): only the recording of the test
+  // window. Nothing else on the screen is recorded, so it can run on a computer in use (macOS: the
+  // app needs the screen recording permission).
+  if (env.only === 'window') {
+    if (env.realCapture) await step(WINDOW_STEP, () => recordTestWindow(shots));
+    else checks.push({ name: WINDOW_STEP, ok: false, detail: 'ZEYVOLA_TEST_REAL_CAPTURE=1 gerekli' });
+    return { suite: 'ui', ok: passed(checks), checks, shots, dist: DIST, only: env.only };
+  }
   const sample = await createSampleProject(8, 'Arayüz testi', recordLikeBrowser);
   const fileBase = () => currentEditor(sample.id)!.store.getState().mediaBase;
 
@@ -530,6 +539,10 @@ export async function runUiTest(): Promise<unknown> {
         detail: `${rc.source?.displayAspect ? `kareler ${screen.width}×${screen.height}, saklanan oran ${rc.source.displayAspect.toFixed(4)} · ` : ''}ekran ${display.w}×${display.h} (ölçek ${display.scale}), istenen (ideal) ${display.w * display.scale}×${display.h * display.scale}, kaynak kaydı (getSettings) ${rc.source?.width}×${rc.source?.height}, video ${screen.width}×${screen.height}, kenar bantları ${screen.bars ? `sol ${screen.bars.left} sağ ${screen.bars.right} üst ${screen.bars.top} alt ${screen.bars.bottom} px` : 'ölçülemedi'}`,
       });
     }
+    // The source chosen in the app is the one recorded: a window of known colours (shared/test-window.ts)
+    // must fill the recording, without the screen around it. Windows CI recorded the first display
+    // whatever was chosen until 2026-12-10 (main.ts: Chromium's stand-in screen picker).
+    await step(WINDOW_STEP, () => recordTestWindow(shots));
   }
 
   // Recordings that end without a recording, through the same Chromium path (CI on Windows).
@@ -711,6 +724,60 @@ interface RealCapture {
  * (tests/real-capture-web/windows-clicks.ps1) clicks while the "recording" marker exists; its
  * clicks must come back in the cursor log at the same place. A black or empty picture fails.
  */
+const WINDOW_STEP = 'Gerçek kayıt, seçilen pencere: yalnızca o pencere kaydedilir (bilinen renkli sınama penceresi; ekranın geri kalanı değil)';
+
+/** Records the test window as a single-window source and finds it in the recording. */
+async function recordTestWindow(shots: string[]): Promise<string> {
+  const expect = (cond: unknown, message: string): void => { if (!cond) throw new Error(message); };
+  const win = await invoke<{ sourceId: string; title: string }>('smoke:realRecording', { op: 'testWindow', open: true });
+  try {
+    const sources = await api.sources();
+    const src = sources.find((s) => s.id === win.sourceId);
+    expect(src, `sınama penceresi (${win.sourceId}) kaynak listesinde yok; pencereler: ${sources.filter((s) => s.kind === 'window').map((s) => `${s.id} "${s.name}"`).join(', ') || 'yok'}`);
+    await api.startCapture({
+      projectName: 'Pencere kaydı', target: { kind: 'window', sourceId: src!.id, label: src!.name },
+      cameraDeviceId: null, cameraLabel: null, micDeviceId: null, micLabel: null,
+      systemAudio: false, fps: 30, quality: 'standard', countdown: 0, backend: 'web',
+    });
+    const recording = await untilAsync(async () => (await api.captureState()).phase === 'recording', 30_000);
+    const state = await api.captureState();
+    expect(recording, `kayıt başlamadı: ${state.phase}${state.message ? ` (${state.message})` : ''}`);
+    await sleep(3000);
+    const result = await api.stopCapture();
+    expect(result, 'kayıt durdurulunca sonuç gelmedi');
+    const opened = await api.openProject(result!.projectId);
+    const file = parseProject(opened.json).recordings[result!.recordingId]?.sources.screen?.file;
+    expect(file, 'kayıtta ekran dosyası yok');
+    shots.push(await invoke<string>('smoke:realRecording', { op: 'keep', projectId: opened.id, path: file!, as: `gercek-kayit-pencere.${file!.split('.').pop()}` }));
+    // MediaRecorder's WebM has no index, so a seek may land elsewhere: the first moment that shows it.
+    const tried: string[] = [];
+    let found: WindowFound | null = null;
+    let size = '';
+    for (const at of [1.5, 1, 2, 2.5]) {
+      try {
+        const g = await grabFrame(mediaUrl(opened.mediaBase, file!), at);
+        const f = findTestWindow(g.px, TEST_WINDOW);
+        size = `${g.px.width}×${g.px.height}`;
+        tried.push(`${at} sn: ${'reason' in f ? f.reason : `kaplama ${f.cover}`}`);
+        if (!('reason' in f)) { found = f; break; }
+      } catch (e) {
+        tried.push(`${at} sn: ${(e as Error).message}`);
+      }
+    }
+    expect(found, `pencere kayıtta bulunamadı (${tried.join(' · ')})`);
+    const f = found!;
+    const m = TEST_WINDOW.mark;
+    const where = `kare ${size} · pencere x ${f.fx.toFixed(3)} y ${f.fy.toFixed(3)} g ${f.fw.toFixed(3)} y ${f.fh.toFixed(3)} · kaplama ${f.cover} · en/boy ${f.aspect} · doluluk ${f.fill}${f.mark ? ` · işaret ${f.mark.cx.toFixed(3)}, ${f.mark.cy.toFixed(3)}` : ''}`;
+    expect(f.cover > 0.8, `kayıt pencereden fazlasını gösteriyor; seçilen pencere değil, ekran kaydedilmiş: ${where}`);
+    expect(Math.abs(f.aspect / (TEST_WINDOW.width / TEST_WINDOW.height) - 1) < 0.04, `pencerenin en/boy oranı ${f.aspect} (${TEST_WINDOW.width / TEST_WINDOW.height} olmalı): ${where}`);
+    expect(f.fill > 0.9, `pencerenin içi başka şey gösteriyor: ${where}`);
+    expect(f.mark && Math.abs(f.mark.cx - (m.fx + m.fw / 2)) < 0.05 && Math.abs(f.mark.cy - (m.fy + m.fh / 2)) < 0.05, `turuncu işaret yerinde değil: ${where}`);
+    return where;
+  } finally {
+    await invoke('smoke:realRecording', { op: 'testWindow', open: false });
+  }
+}
+
 async function recordScreen(shots: string[]): Promise<RealCapture> {
   const expect = (cond: unknown, message: string): void => { if (!cond) throw new Error(message); };
   const backends = await api.backends();
