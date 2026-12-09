@@ -1,8 +1,8 @@
 # Lisans envanteri (otomatik)
 
-Üretildi: 2026-11-13T04:07:59.164Z · `node tools/license-inventory.mjs`
+Üretildi: 2026-12-09T18:41:22.090Z · `node tools/license-inventory.mjs`
 
-Toplam 66 paket · izinli 63 · koşullu 3 · engel 0 · belirsiz 0
+Toplam 78 paket · izinli 75 · koşullu 3 · engel 0 · belirsiz 0
 
 Bu tablo paket meta verisine dayanır. Dağıtıma girecek bileşenlerin lisansı, yayın öncesi kullanılan sürümün LICENSE dosyasından ayrıca doğrulanır.
 
@@ -16,6 +16,11 @@ Platform sütunu dolu olanlar yalnızca o sistemde kurulan derleme araçlarıdı
 
 | Paket | Sürüm | Lisans | LICENSE dosyası | Kullanım | Sınıf | Platform |
 |---|---|---|---|---|---|---|
+| @babel/helper-string-parser | 7.29.17 | MIT | var | dolaylı | izinli | — |
+| @babel/helper-validator-identifier | 7.29.17 | MIT | var | dolaylı | izinli | — |
+| @babel/parser | 7.29.18 | MIT | var | dolaylı | izinli | — |
+| @babel/types | 7.29.18 | MIT | var | dolaylı | izinli | — |
+| @bcoe/v8-coverage | 1.0.2 | MIT | var | dolaylı | izinli | — |
 | @electron-internal/extract-zip | 1.0.5 | BSD-2-Clause | yok | dolaylı | izinli | — |
 | @electron/get | 5.1.0 | MIT | var | dolaylı | izinli | — |
 | @esbuild/darwin-arm64 | 0.28.2 | MIT | yok | dolaylı | izinli | darwin/arm64 |
@@ -36,9 +41,13 @@ Platform sütunu dolu olanlar yalnızca o sistemde kurulan derleme araçlarıdı
 | @types/react-dom | 19.3.0 | MIT | var | geliştirme | izinli | — |
 | @typescript/typescript-darwin-arm64 | 7.0.2 | Apache-2.0 | var | dolaylı | izinli | darwin/arm64 |
 | @typescript/typescript-win32-x64 | 7.0.2 | Apache-2.0 | var | dolaylı | izinli | win32/x64 |
+| @vitest/coverage-v8 | 5.0.5 | MIT | var | geliştirme | izinli | — |
+| @vitest/istanbul-lib-coverage | 1.0.2 | MIT | var | dolaylı | izinli | — |
+| @vitest/istanbul-lib-report | 1.0.2 | MIT | var | dolaylı | izinli | — |
 | @vitest/mocker | 5.0.5 | MIT | var | dolaylı | izinli | — |
 | @vitest/spy | 5.0.5 | MIT | var | dolaylı | izinli | — |
 | assertion-error | 2.0.1 | MIT | var | dolaylı | izinli | — |
+| ast-v8-to-istanbul | 1.0.8 | MIT | var | dolaylı | izinli | — |
 | chai | 6.3.0 | MIT | var | dolaylı | izinli | — |
 | csstype | 3.2.3 | MIT | var | dolaylı | izinli | — |
 | debug | 4.4.3 | MIT | var | dolaylı | izinli | — |
@@ -52,10 +61,12 @@ Platform sütunu dolu olanlar yalnızca o sistemde kurulan derleme araçlarıdı
 | fdir | 6.5.0 | MIT | var | dolaylı | izinli | — |
 | fsevents | 2.3.3 | MIT | var | dolaylı | izinli | darwin |
 | graceful-fs | 4.2.11 | ISC | var | dolaylı | izinli | — |
+| js-tokens | 10.0.2 | MIT | var | dolaylı | izinli | — |
 | lightningcss | 1.33.0 | MPL-2.0 | var | dolaylı | koşullu | — |
 | lightningcss-darwin-arm64 | 1.33.0 | MPL-2.0 | var | dolaylı | koşullu | darwin/arm64 |
 | lightningcss-win32-x64-msvc | 1.33.0 | MPL-2.0 | var | dolaylı | koşullu | win32/x64 |
 | magic-string | 1.4.3 | MIT | var | dolaylı | izinli | — |
+| magicast | 0.5.5 | MIT | var | dolaylı | izinli | — |
 | ms | 2.1.3 | MIT | var | dolaylı | izinli | — |
 | nanoid | 3.3.20 | MIT | var | dolaylı | izinli | — |
 | obug | 3.0.0 | MIT | var | dolaylı | izinli | — |
@@ -74,6 +85,7 @@ Platform sütunu dolu olanlar yalnızca o sistemde kurulan derleme araçlarıdı
 | tinybench | 6.2.2 | MIT | var | dolaylı | izinli | — |
 | tinyexec | 1.3.1 | MIT | var | dolaylı | izinli | — |
 | tinyglobby | 0.2.17 | MIT | var | dolaylı | izinli | — |
+| tinyrainbow | 3.2.1 | MIT | var | dolaylı | izinli | — |
 | typescript | 7.0.2 | Apache-2.0 | var | geliştirme | izinli | — |
 | undici | 7.30.1 | MIT | var | dolaylı | izinli | — |
 | undici-types | 7.24.6 | MIT | var | dolaylı | izinli | — |
