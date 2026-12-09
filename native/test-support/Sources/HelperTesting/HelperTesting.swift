@@ -60,6 +60,9 @@ public final class HelperProcess {
     private var buffer = Data()
     private var _lines: [String] = []
     private var errBuffer = Data()
+    /// Set once a pipe reached its end (or is not read): everything the helper wrote is in.
+    private var stdoutEnded = false
+    private var stderrEnded = false
 
     /// `readsStdout` false: stdout's reading end is closed before the helper starts, so its
     /// very first write finds nobody reading (an app that is already gone).
@@ -70,13 +73,18 @@ public final class HelperProcess {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
         if readsStdout {
-            stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] h in self?.received(h.availableData) }
+            stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
+                let d = h.availableData
+                if d.isEmpty { h.readabilityHandler = nil; self?.ended(stdout: true) } else { self?.received(d) }
+            }
         } else {
             try? stdoutPipe.fileHandleForReading.close()
+            stdoutEnded = true
         }
         stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] h in
             let d = h.availableData
             guard let self = self else { return }
+            if d.isEmpty { h.readabilityHandler = nil; self.ended(stdout: false); return }
             self.lock.lock(); self.errBuffer.append(d); self.lock.unlock()
         }
         try process.run()
@@ -87,6 +95,13 @@ public final class HelperProcess {
         stdoutPipe.fileHandleForReading.readabilityHandler = nil
         stderrPipe.fileHandleForReading.readabilityHandler = nil
     }
+
+    private func ended(stdout: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if stdout { stdoutEnded = true } else { stderrEnded = true }
+    }
+
+    private var drained: Bool { lock.lock(); defer { lock.unlock() }; return stdoutEnded && stderrEnded }
 
     private func received(_ data: Data) {
         lock.lock(); defer { lock.unlock() }
@@ -119,6 +134,7 @@ public final class HelperProcess {
     public func closeStdout() {
         stdoutPipe.fileHandleForReading.readabilityHandler = nil
         try? stdoutPipe.fileHandleForReading.close()
+        ended(stdout: true)
     }
 
     /// The first stdout object that matches, waiting at most `seconds`.
@@ -137,7 +153,9 @@ public final class HelperProcess {
     }
 
     /// How the helper ended, waiting at most `seconds`; nil if it is still running then (it is
-    /// killed, so a hanging helper fails the test instead of blocking it).
+    /// killed, so a hanging helper fails the test instead of blocking it). Once it has exited,
+    /// its last lines are read to the end of stdout and stderr before this returns: the exit
+    /// can be seen before the pipe's reader has delivered them.
     public func waitForExit(_ seconds: Double = 10) async -> Exit? {
         let end = Date().addingTimeInterval(seconds)
         while process.isRunning && Date() < end { await settle(0.02) }
@@ -145,6 +163,8 @@ public final class HelperProcess {
             process.terminate()
             return nil
         }
+        let drainEnd = Date().addingTimeInterval(5)
+        while !drained && Date() < drainEnd { await settle(0.01) }
         return Exit(status: process.terminationStatus, signaled: process.terminationReason == .uncaughtSignal)
     }
 
