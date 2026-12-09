@@ -288,9 +288,14 @@ taken unchanged from Electron's official \`ffmpeg-v${ELECTRON_VERSION}-${platfor
   Electron ${src.electron}; its version headers carry the same id as this binary, \`${src.binaryVersionString}\`), Electron's
   patches for it and Electron's build arguments for this library.
   Kaynak: aynı GitHub sürümünün \`${src.bundle.file}\` dosyası (yukarıdaki revizyon, Electron yamaları ve derleme ayarları).
-  FFmpeg project: https://ffmpeg.org/ · Chromium fork: https://chromium.googlesource.com/chromium/third_party/ffmpeg
+${platform === 'linux' ? `  Linux: the release page of this version is ${pkg.homepage}/releases/tag/v${pkg.version}. Whoever passes this
+  package on (a .deb built from the repository included) offers that file with it. In Zeyvola's source repository,
+  \`node tools/ffmpeg-source.mjs\` collects the same source (git tree ${src.tree}).
+  Linux: bu sürümün sayfası ${pkg.homepage}/releases/tag/v${pkg.version}. Bu paketi başkasına veren (depodan derlenen
+  .deb dahil) o dosyayı da sunar. Zeyvola'nın kaynak deposunda \`node tools/ffmpeg-source.mjs\` aynı kaynağı toplar.
+` : ''}  FFmpeg project: https://ffmpeg.org/ · Chromium fork: https://chromium.googlesource.com/chromium/third_party/ffmpeg
 - You may replace this library with a modified, interface-compatible build. On macOS, re-sign the app afterwards
-  (for example \`codesign --force --deep --sign - Zeyvola.app\`). Zeyvola's terms do not forbid modifying the library or
+  (for example \`codesign --force --deep --sign - Zeyvola.app\`).${platform === 'linux' ? ' On Linux, replace `/usr/lib/zeyvola/libffmpeg.so` (as root); reinstalling or updating the package puts the original back.' : ''} Zeyvola's terms do not forbid modifying the library or
   reverse engineering for debugging such modifications.
 - Zeyvola does not own FFmpeg. FFmpeg is a trademark of Fabrice Bellard.
 `;

@@ -93,7 +93,8 @@ Copyright: Electron contributors, GitHub Inc., The Chromium Authors and the auth
 License: MIT and Chromium-notices
 Comment: Electron ${readFileSync(join(folder, 'version'), 'utf8').trim()} with the Chromium, Node.js and FFmpeg components it
  contains. libffmpeg.so is Electron's official build without proprietary codecs
- (LGPL-2.1-or-later): /usr/lib/zeyvola/resources/licenses/FFMPEG-LGPL.md.
+ (LGPL-2.1-or-later). Its license, and where its corresponding source is
+ offered (the GitHub release of this version): /usr/lib/zeyvola/resources/licenses/FFMPEG-LGPL.md.
 
 Files: usr/lib/zeyvola/resources/app/* usr/share/applications/* usr/share/icons/*
 Copyright: 2026 ${pkg.author}
