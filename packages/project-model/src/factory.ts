@@ -41,6 +41,9 @@ export function defaultCameraLayout(): CameraLayout {
   };
 }
 
+/** Camera bubble size while zoomed in, as a fraction of its normal size (slider and evaluation). */
+export const CAMERA_ZOOM_SCALE = { min: 0.3, max: 0.95, default: 0.62 } as const;
+
 /** Allowed ranges of the magnifier settings (sliders and evaluation both use them). */
 export const MAGNIFIER_LIMITS = {
   size: { min: 120, max: 560 },
@@ -64,6 +67,7 @@ export function defaultStyle(): Style {
       area: { x: 0, y: 0, w: 1, h: 1 },
     },
     camera: defaultCameraLayout(),
+    cameraOnZoom: { shrink: true, scale: CAMERA_ZOOM_SCALE.default },
     cursor: { visible: true, scale: 1.25, smoothing: 0.5, clickEffect: 'ring', hideWhenIdle: true },
     magnifier: defaultMagnifier(),
     zoomDefaults: { scale: 1.8, enter: presetTransition('smooth'), exit: presetTransition('smooth') },
