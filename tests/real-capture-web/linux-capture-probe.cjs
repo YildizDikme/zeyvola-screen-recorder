@@ -8,6 +8,9 @@
 // settings, or the error. Then the app's own listing (capture/manager.ts: screens and windows
 // together, with thumbnails and window icons) repeated with a few visible windows open, against
 // screens and windows asked one after the other: how often the screen is missing from the list.
+// Last, the app's own order when recording starts (capture/manager.ts, web-backend.ts): the list,
+// the floating controls (a transparent always-on-top window), the source looked up again, a new
+// hidden window, then getDisplayMedia with the app's constraints; once without the controls.
 // Test machines only; nothing here ships with the app.
 const { writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -65,6 +68,30 @@ app.whenReady().then(async () => {
       out.listing.oneAfterOther.push({ screens: screens(a), windows: b.length });
     }
     for (const w of shown) w.destroy();
+    const grab = (w) => w.webContents.executeJavaScript(`navigator.mediaDevices.getDisplayMedia({ video: ${JSON.stringify(variants.app)}, audio: false })
+      .then(async (st) => { const t = st.getVideoTracks()[0]; await new Promise((r) => setTimeout(r, 800)); const set = t.getSettings(); st.getTracks().forEach((x) => x.stop()); return { ok: true, size: set.width + 'x' + set.height }; },
+            (e) => ({ ok: false, error: e.name + ': ' + e.message }))`, true);
+    out.appOrder = [];
+    for (const hud of [true, false, true]) {
+      const t0 = Date.now();
+      await desktopCapturer.getSources({ types: ['screen'], ...thumbs });
+      await desktopCapturer.getSources({ types: ['window'], ...thumbs, fetchWindowIcons: true });
+      let controls = null;
+      if (hud) {
+        controls = new BrowserWindow({ width: 452, height: 64, x: 734, y: 16, frame: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, show: false, backgroundColor: '#00000000' });
+        controls.setAlwaysOnTop(true, 'screen-saver');
+        await controls.loadFile(page);
+        controls.showInactive();
+      }
+      const listed = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+      const rec = new BrowserWindow({ show: false, width: 320, height: 200, webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false } });
+      rec.webContents.session.setDisplayMediaRequestHandler((_req, cb) => cb({ video: listed[0] }));
+      await rec.loadFile(page);
+      const r = await grab(rec);
+      out.appOrder.push({ hud, ms: Date.now() - t0, ...r });
+      rec.destroy();
+      controls?.destroy();
+    }
   } catch (e) {
     out.error = String(e && e.stack || e);
   }

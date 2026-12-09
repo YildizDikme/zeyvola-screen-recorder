@@ -63,6 +63,11 @@ if (SMOKE) {
     app.commandLine.appendSwitch('use-angle', 'swiftshader');
     app.commandLine.appendSwitch('enable-unsafe-swiftshader');
   }
+  // Linux test machines: Chromium's own account of screen capture (desktop capturer, X11, device
+  // start) in the test log, for a recording that does not start. Test runs only.
+  if (process.platform === 'linux' && process.env.ZEYVOLA_TEST_CAPTURE_LOG === '1') {
+    app.commandLine.appendSwitch('vmodule', '*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2,*x_error_trap*=2,*mouse_cursor_monitor*=2,*video_capture*=1,*media_stream*=1');
+  }
 }
 
 // Linux: a native Wayland window in a Wayland session, an X11 window otherwise. Screen capture

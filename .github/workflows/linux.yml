@@ -184,6 +184,7 @@ jobs:
         env:
           ZEYVOLA_TEST_EXPECT_ROUTE: webm-fallback
           ZEYVOLA_TEST_REAL_CAPTURE: '1'
+          ZEYVOLA_TEST_CAPTURE_LOG: '1'
         run: |
           export ZEYVOLA_TEST_SIGNAL_DIR="$RUNNER_TEMP/zeyvola-signals"
           mkdir -p "$ZEYVOLA_TEST_SIGNAL_DIR" "$OUT/packaged"
@@ -223,7 +224,7 @@ jobs:
               tests/real-capture-web/linux-capture-probe.cjs > "$OUT/linux-capture-probe-$variant.txt" 2>&1 || true
             echo "== $variant"
             grep -E 'ERROR:.*(desktop_capture|x11)|X error' "$OUT/linux-capture-probe-$variant.txt" | sort | uniq -c | head -20 || true
-            grep -o 'LINUX_CAPTURE_PROBE .*' "$OUT/linux-capture-probe-$variant.txt" | sed 's/^LINUX_CAPTURE_PROBE //' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({sources:j.sources,webgl2:j.webgl2,attempts:(j.attempts||[]).map(a=>a.constraints+':'+(a.ok?a.settings.width+'x'+a.settings.height:a.error)),listing:j.listing,error:j.error},null,1))})" || true
+            grep -o 'LINUX_CAPTURE_PROBE .*' "$OUT/linux-capture-probe-$variant.txt" | sed 's/^LINUX_CAPTURE_PROBE //' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({sources:j.sources,webgl2:j.webgl2,attempts:(j.attempts||[]).map(a=>a.constraints+':'+(a.ok?a.settings.width+'x'+a.settings.height:a.error)),listing:j.listing,appOrder:j.appOrder,error:j.error},null,1))})" || true
           done
 
       - name: Kaldırma / remove
