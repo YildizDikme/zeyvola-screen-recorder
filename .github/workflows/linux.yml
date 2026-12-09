@@ -215,10 +215,16 @@ jobs:
         continue-on-error: true
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" apps/desktop/node_modules/electron/dist/electron \
-            --enable-logging=stderr --vmodule='*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2' \
-            tests/real-capture-web/linux-capture-probe.cjs > "$OUT/linux-capture-probe.txt" 2>&1 || true
-          grep -vE 'dbus|ALSA lib|alsa_util' "$OUT/linux-capture-probe.txt" | tail -60
+          # Once as the app runs for users, once with the test runs' software WebGL (main.ts).
+          for variant in plain swiftshader; do
+            extra=(); [ "$variant" = swiftshader ] && extra=(--use-angle=swiftshader --enable-unsafe-swiftshader)
+            xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" apps/desktop/node_modules/electron/dist/electron "${extra[@]}" \
+              --enable-logging=stderr --vmodule='*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2,*x_error_trap*=2' \
+              tests/real-capture-web/linux-capture-probe.cjs > "$OUT/linux-capture-probe-$variant.txt" 2>&1 || true
+            echo "== $variant"
+            grep -E 'ERROR:.*(desktop_capture|x11)|X error' "$OUT/linux-capture-probe-$variant.txt" | sort | uniq -c | head -20 || true
+            grep -o 'LINUX_CAPTURE_PROBE .*' "$OUT/linux-capture-probe-$variant.txt" | sed 's/^LINUX_CAPTURE_PROBE //' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({sources:j.sources,webgl2:j.webgl2,attempts:(j.attempts||[]).map(a=>a.constraints+':'+(a.ok?a.settings.width+'x'+a.settings.height:a.error)),listing:j.listing,error:j.error},null,1))})" || true
+          done
 
       - name: Kaldırma / remove
         id: remove

@@ -5,7 +5,10 @@
 // Prints, as one JSON line: the displays, the sources desktopCapturer lists (ids, display ids), the
 // GPU feature status, whether a page gets WebGL2, and for each screen source what getDisplayMedia
 // gives with no constraints and with the app's own constraints (shared/display-frame.ts): the track's
-// settings, or the error. Test machines only; nothing here ships with the app.
+// settings, or the error. Then the app's own listing (capture/manager.ts: screens and windows
+// together, with thumbnails and window icons) repeated with a few visible windows open, against
+// screens and windows asked one after the other: how often the screen is missing from the list.
+// Test machines only; nothing here ships with the app.
 const { writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
@@ -42,6 +45,26 @@ app.whenReady().then(async () => {
         out.attempts.push({ source: s.id, constraints: name, ...r });
       }
     }
+    // Windows on the display, as the app has during a test (main window, its dialogs).
+    const shown = [];
+    for (let i = 0; i < 3; i++) {
+      const w = new BrowserWindow({ width: 400, height: 300, x: 100 + i * 420, y: 100, show: true, title: `probe ${i}` });
+      await w.loadFile(page);
+      shown.push(w);
+    }
+    const thumbs = { thumbnailSize: { width: 480, height: 300 } };
+    const screens = (list) => list.filter((x) => x.id.startsWith('screen:')).length;
+    out.listing = { together: [], oneAfterOther: [] };
+    for (let i = 0; i < 6; i++) {
+      const list = await desktopCapturer.getSources({ types: ['screen', 'window'], ...thumbs, fetchWindowIcons: true });
+      out.listing.together.push({ screens: screens(list), windows: list.length - screens(list) });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = await desktopCapturer.getSources({ types: ['screen'], ...thumbs });
+      const b = await desktopCapturer.getSources({ types: ['window'], ...thumbs, fetchWindowIcons: true });
+      out.listing.oneAfterOther.push({ screens: screens(a), windows: b.length });
+    }
+    for (const w of shown) w.destroy();
   } catch (e) {
     out.error = String(e && e.stack || e);
   }
