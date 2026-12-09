@@ -3,7 +3,8 @@ name: Linux
 # Linux test on GitHub's ubuntu-latest runner (Ubuntu 24.04, no graphics card) on Xvfb, an X11
 # display: typecheck, unit tests, the .deb package (built, checked with dpkg-deb and lintian,
 # installed with apt, removed again), the codec probe, the smoke and interface tests on the
-# installed package (export checked), and the development app with Chromium's sandbox on.
+# installed package (export checked, a real recording of the X11 display), and the development app
+# with Chromium's sandbox on.
 # Separate from ci.yml (macOS) and windows.yml. Each test step continues on failure and records its
 # outcome; the last step decides the job's result. Everything is uploaded as the "linux-test" artifact.
 # Not covered here: a real Wayland desktop (the portal's dialog, PipeWire), real devices.
@@ -51,7 +52,7 @@ jobs:
       - name: Sistem paketleri / system packages
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends xvfb xauth lintian desktop-file-utils
+          sudo apt-get install -y -q --no-install-recommends xvfb xauth lintian desktop-file-utils python3-tk xdotool x11-apps
 
       - name: Ortam dökümü / environment dump
         id: env
@@ -169,13 +170,30 @@ jobs:
 
       # No hardware H.264 encoder and no AAC encoder in Chromium on Linux: MP4 is written as WebM
       # instead, said before and after the export (route 3); the file is decoded and measured.
-      - name: Arayüz testi (kurulu paket) / uitest (installed package)
+      # It ends with a real recording of the X11 display through Chromium's X11 capturer while
+      # linux-pointer.py shows a known square and moves the pointer on the same display: the square
+      # must be in the recording at its place, square and magenta, and the pointer in the cursor log.
+      - name: Arayüz testi + gerçek X11 kaydı (kurulu paket) / uitest + real X11 capture (installed package)
         id: pkg_ui
         if: steps.install.outcome == 'success'
         continue-on-error: true
         env:
           ZEYVOLA_TEST_EXPECT_ROUTE: webm-fallback
-        run: xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
+          ZEYVOLA_TEST_REAL_CAPTURE: '1'
+        run: |
+          export ZEYVOLA_TEST_SIGNAL_DIR="$RUNNER_TEMP/zeyvola-signals"
+          mkdir -p "$ZEYVOLA_TEST_SIGNAL_DIR" "$OUT/packaged"
+          code=0
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" bash -c '
+            python3 tests/real-capture-web/linux-pointer.py "$ZEYVOLA_TEST_SIGNAL_DIR" 1500 > "$OUT/packaged/linux-pointer.txt" 2>&1 &
+            driver=$!
+            node apps/desktop/scripts/run-suite.mjs ui --single --app /usr/lib/zeyvola --out "$OUT/packaged" --timeout 25
+            code=$?
+            kill "$driver" 2>/dev/null; wait "$driver" 2>/dev/null
+            exit "$code"' || code=$?
+          cat "$OUT/packaged/linux-pointer.txt" || true
+          cp "$ZEYVOLA_TEST_SIGNAL_DIR/clicks.json" "$OUT/packaged/uitest-clicks.json" || true
+          exit "$code"
 
       # The development Electron with Chromium's namespace sandbox: user namespaces allowed for this
       # run only (the runner is thrown away afterwards).

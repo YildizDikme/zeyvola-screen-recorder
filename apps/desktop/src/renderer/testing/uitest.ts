@@ -721,8 +721,9 @@ interface RealCapture {
  * the recording screen does, without camera or microphone: this run has no fake devices (they would
  * replace the screen with Chromium's test pattern, main.ts) and a CI machine has no real ones; the
  * microphone path is the smoke test's. An outside driver
- * (tests/real-capture-web/windows-clicks.ps1) clicks while the "recording" marker exists; its
- * clicks must come back in the cursor log at the same place. A black or empty picture fails.
+ * (tests/real-capture-web/windows-clicks.ps1; linux-pointer.py on X11, which only moves the pointer)
+ * clicks while the "recording" marker exists; its clicks must come back in the cursor log at the
+ * same place. A black or empty picture fails.
  */
 const WINDOW_STEP = 'Gerçek kayıt, seçilen pencere: yalnızca o pencere kaydedilir (bilinen renkli sınama penceresi; ekranın geri kalanı değil)';
 
