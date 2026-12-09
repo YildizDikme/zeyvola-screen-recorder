@@ -17,7 +17,7 @@ Zeyvola is an Electron + TypeScript + React desktop app that records screen, cam
 - `native/input-macos`: Swift click and scroll helper.
 - `native/audio-macos`: Swift helper that decodes imported audio and rewrites it as Opus.
 - `native/helper-windows`: C helper for Windows (clicks, imported audio, Media Foundation MP4), cross-compiled with Zig.
-- `tests/`: suites outside `pnpm test`: `audit/` (privacy harness, persistence audit), `real-capture/` and `real-capture-web/` (real screen recording; `linux-pointer.py` and `linux-capture-probe.cjs` for Linux CI), `media-check/` (file checks with AVFoundation / Media Foundation), `windows-env/` and `windows-terms/` (Windows CI helpers).
+- `tests/`: suites outside `pnpm test`: `audit/` (privacy harness, persistence audit), `real-capture/` and `real-capture-web/` (real screen recording; `linux-pointer.py` for Linux CI), `media-check/` (file checks with AVFoundation / Media Foundation), `windows-env/` and `windows-terms/` (Windows CI helpers).
 - `tools/`: module boundary check, license inventory and third-party notices, codec audit, FFmpeg source package, Electron artifact download, Zig fetch, Windows test script.
 - `docs/`: generated license notices and records, README images and screenshots, Windows test checklist (Turkish).
 - `.github/workflows`: `ci.yml` (macOS: install, typecheck, test), `windows.yml` (Windows runner; only on `ci/windows**` branches or started by hand), `linux.yml` (Ubuntu runner on Xvfb: typecheck, test, `.deb` build and lintian, install, smoke and interface tests with a real X11 recording; on pull requests, `main` and `ci/linux**`).

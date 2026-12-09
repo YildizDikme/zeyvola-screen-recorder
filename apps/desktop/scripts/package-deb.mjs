@@ -32,7 +32,7 @@ import { gzipSync } from 'node:zlib';
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const root = resolve(appDir, '..', '..');
-const { debArch, debControl, debProblems, desktopEntry, maintainerOf, readDeb } = await import(pathToFileURL(join(root, 'tools', 'linux-deb.mjs')).href);
+const { debControl, debFileName, debProblems, debVersion, desktopEntry, maintainerOf, readDeb } = await import(pathToFileURL(join(root, 'tools', 'linux-deb.mjs')).href);
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : fallback; };
 const profile = arg('profile', 'mp4');
@@ -44,7 +44,7 @@ const maintainer = maintainerOf(arg('maintainer'), process.env.ZEYVOLA_DEB_MAINT
 if (!maintainer) {
   throw new Error('Debian paketinin sorumlusu (Maintainer) "Ad <e-posta>" biçiminde verilmedi: --maintainer, ZEYVOLA_DEB_MAINTAINER ya da apps/desktop/package.json "maintainer". Uydurma adres yazılmaz.');
 }
-const version = `${pkg.version}-1`;
+const version = debVersion(pkg.version);
 const folder = join(appDir, 'out', profile, `linux-${arch}`);
 
 // 1) The package folder (build, official Electron + codec-free FFmpeg, notices, codec audit).
@@ -166,7 +166,7 @@ mkdirSync(join(stage, 'DEBIAN'), { mode: 0o755 });
 writeFileSync(join(stage, 'DEBIAN', 'control'), debControl({ version, arch, maintainer, installedKb: Math.ceil(bytes / 1024), homepage: pkg.homepage }), { mode: 0o644 });
 
 // 4) Build and check.
-const deb = join(appDir, 'out', profile, `zeyvola_${version}_${debArch(arch)}.deb`);
+const deb = join(appDir, 'out', profile, debFileName(pkg.version, arch));
 rmSync(deb, { force: true });
 execFileSync('dpkg-deb', ['--build', '--root-owner-group', '-Zxz', stage, deb], { stdio: 'inherit', env: { ...process.env, SOURCE_DATE_EPOCH: String(epoch) } });
 rmSync(stage, { recursive: true, force: true });

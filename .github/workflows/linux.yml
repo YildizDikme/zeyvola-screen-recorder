@@ -3,8 +3,8 @@ name: Linux
 # Linux test on GitHub's ubuntu-latest runner (Ubuntu 24.04, no graphics card) on Xvfb, an X11
 # display: typecheck, unit tests, the .deb package (built, checked with dpkg-deb and lintian,
 # installed with apt, removed again), the codec probe, the smoke and interface tests on the
-# installed package (export checked, a real recording of the X11 display), and the development app
-# with Chromium's sandbox on.
+# installed package (export checked, a real recording of the X11 display), the development app
+# with Chromium's sandbox on, and the release step (refused without the FFmpeg source bundle).
 # Separate from ci.yml (macOS) and windows.yml. Each test step continues on failure and records its
 # outcome; the last step decides the job's result. Everything is uploaded as the "linux-test" artifact.
 # Not covered here: a real Wayland desktop (the portal's dialog, PipeWire), real devices.
@@ -211,23 +211,33 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/run-suite.mjs smoke --no-build --out "$OUT/dev" --timeout 20
 
-      # Diagnostic only, not part of the verdict: what the X11 capturer offers on this display (sources,
-      # display ids, getDisplayMedia with and without the app's constraints) and Chromium's own log
-      # of it, in out-ci/linux-capture-probe.txt.
-      - name: X11 yakalama tanısı / X11 capture probe (diagnostic)
+      # The release step on Linux (release-assets.mjs) with the .deb built above: the package folder
+      # is audited with --release (runtime probe included; the folder's sandbox uses the user
+      # namespaces allowed above) and the .deb must hold exactly the audited files. The FFmpeg source
+      # bundle (LGPL) is not fetched here, so the release must be refused as on Windows and macOS,
+      # and a --draft must name that blocker in RELEASE-STATUS.json.
+      - name: Yayın dosyaları (FFmpeg kaynağı yokken engel) / release files (blocked without the FFmpeg source)
+        id: release
+        if: steps.deb_check.outcome == 'success'
         continue-on-error: true
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-          # Once as the app runs for users, once with the test runs' software WebGL (main.ts).
-          for variant in plain swiftshader; do
-            extra=(); [ "$variant" = swiftshader ] && extra=(--use-angle=swiftshader --enable-unsafe-swiftshader)
-            xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" apps/desktop/node_modules/electron/dist/electron "${extra[@]}" \
-              --enable-logging=stderr --vmodule='*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2,*x_error_trap*=2' \
-              tests/real-capture-web/linux-capture-probe.cjs > "$OUT/linux-capture-probe-$variant.txt" 2>&1 || true
-            echo "== $variant"
-            grep -E 'ERROR:.*(desktop_capture|x11)|X error' "$OUT/linux-capture-probe-$variant.txt" | sort | uniq -c | head -20 || true
-            grep -o 'LINUX_CAPTURE_PROBE .*' "$OUT/linux-capture-probe-$variant.txt" | sed 's/^LINUX_CAPTURE_PROBE //' | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log(JSON.stringify({sources:j.sources,webgl2:j.webgl2,attempts:(j.attempts||[]).map(a=>a.constraints+':'+(a.ok?a.settings.width+'x'+a.settings.height:a.error)),listing:j.listing,appOrder:j.appOrder,error:j.error},null,1))})" || true
-          done
+          rel="$RUNNER_TEMP/release"
+          code=0
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/release-assets.mjs --platform linux --arch x64 --out "$rel" > "$OUT/release-blocked.txt" 2>&1 || code=$?
+          tail -15 "$OUT/release-blocked.txt"
+          if [ "$code" -eq 0 ] || [ -e "$rel" ]; then echo "FFmpeg kaynak paketi yokken yayın dosyaları hazırlandı"; exit 1; fi
+          grep -q "yayın engeli: FFmpeg kaynak paketi" "$OUT/release-blocked.txt"
+          xvfb-run -a -s "-screen 0 1920x1080x24 -nolisten tcp" node apps/desktop/scripts/release-assets.mjs --platform linux --arch x64 --draft --smoke "$OUT/packaged/smoke-report.json" --out "$rel" > "$OUT/release-draft.txt" 2>&1
+          tail -8 "$OUT/release-draft.txt"
+          test -f "$rel/$(basename "$DEB")"
+          (cd "$rel" && sha256sum -c SHA256SUMS.txt)
+          cp "$rel/RELEASE-STATUS.json" "$OUT/release-status.json"
+          node -e "
+            const s = require(process.argv[1])['linux-x64'];
+            console.log(JSON.stringify(s, null, 1));
+            if (!s.draft || s.deb !== process.argv[2] || !s.blockers.some((b) => b.startsWith('FFmpeg kaynak paketi'))) process.exit(1);
+          " "$rel/RELEASE-STATUS.json" "$(basename "$DEB")"
 
       - name: Kaldırma / remove
         id: remove
@@ -276,6 +286,7 @@ jobs:
             pkg_smoke=${{ steps.pkg_smoke.outcome }}
             pkg_ui=${{ steps.pkg_ui.outcome }}
             dev_smoke=${{ steps.dev_smoke.outcome }}
+            release=${{ steps.release.outcome }}
             remove=${{ steps.remove.outcome }}
         run: |
           failed=""

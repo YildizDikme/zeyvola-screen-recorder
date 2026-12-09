@@ -428,16 +428,18 @@ export async function audit(dir, profile, { probe = false, release = false } = {
 
   // LGPL source for the shipped libffmpeg: the bundle must exist and be the one the package names.
   const srcRecord = join(ROOT, 'docs', 'licenses', 'ffmpeg-source.json');
-  if (!existsSync(srcRecord)) blockers.push('FFmpeg kaynak paketi kaydı yok (node tools/ffmpeg-source.mjs)');
-  else {
-    const rec = JSON.parse(readFileSync(srcRecord, 'utf8'));
-    const bundle = join(ROOT, 'apps', 'desktop', 'out', 'release-sources', rec.bundle.file);
-    const named = existsSync(join(lic, 'FFMPEG-LGPL.md')) && readFileSync(join(lic, 'FFMPEG-LGPL.md'), 'utf8').includes(rec.bundle.sha256);
-    report.checks.ffmpegSource = { revision: rec.revision, tree: rec.tree, bundle: rec.bundle.file, bundlePresent: existsSync(bundle), bundleMatches: existsSync(bundle) && sha256(bundle) === rec.bundle.sha256, namedInPackage: named };
-    if (rec.electron !== electronVersion) blockers.push(`FFmpeg kaynak paketi Electron ${rec.electron} için, paket ${electronVersion}`);
-    if (!report.checks.ffmpegSource.bundleMatches) blockers.push(`FFmpeg kaynak paketi (${rec.bundle.file}) yok ya da kayıttaki dosya değil`);
-    if (!named) fails.push('FFMPEG-LGPL.md kaynak paketini (SHA-256) anmıyor');
-  }
+  const record = existsSync(srcRecord) ? JSON.parse(readFileSync(srcRecord, 'utf8')) : null;
+  const bundle = record ? join(ROOT, 'apps', 'desktop', 'out', 'release-sources', record.bundle.file) : null;
+  const lgpl = join(lic, 'FFMPEG-LGPL.md');
+  const source = ffmpegSourceFindings({
+    record,
+    bundleSha256: bundle && existsSync(bundle) ? sha256(bundle) : null,
+    lgplText: existsSync(lgpl) ? readFileSync(lgpl, 'utf8') : null,
+    electronVersion,
+  });
+  if (source.check) report.checks.ffmpegSource = source.check;
+  blockers.push(...source.blockers);
+  fails.push(...source.fails);
 
   // A local test package (package.mjs --test-signing) keeps macOS permissions across builds with a
   // weaker signature requirement; it must never be released.
@@ -463,6 +465,25 @@ function fixtures() {
   // By macOS's own encoders: H.264 (fixture.mp4), AAC (fixture.m4a), and Opus written like the recorder's mic.m4a.
   execFileSync(bin, [dir], { stdio: 'ignore' });
   return dir;
+}
+
+/**
+ * The LGPL source of the shipped libffmpeg, the same on every platform (macOS, Windows, Linux):
+ * `record` is docs/licenses/ffmpeg-source.json (null: none), `bundleSha256` the SHA-256 of the
+ * source bundle in apps/desktop/out/release-sources (null: not there), `lgplText` the package's
+ * FFMPEG-LGPL.md (null: missing). A missing or different bundle is a release blocker (the source
+ * must be offered from the same place as the binary); a notice that does not name it is a failure.
+ */
+export function ffmpegSourceFindings({ record, bundleSha256, lgplText, electronVersion }) {
+  const blockers = [];
+  const fails = [];
+  if (!record) return { blockers: ['FFmpeg kaynak paketi kaydı yok (node tools/ffmpeg-source.mjs)'], fails, check: null };
+  const named = typeof lgplText === 'string' && lgplText.includes(record.bundle.sha256);
+  const check = { revision: record.revision, tree: record.tree, bundle: record.bundle.file, bundlePresent: bundleSha256 != null, bundleMatches: bundleSha256 === record.bundle.sha256, namedInPackage: named };
+  if (record.electron !== electronVersion) blockers.push(`FFmpeg kaynak paketi Electron ${record.electron} için, paket ${electronVersion}`);
+  if (!check.bundleMatches) blockers.push(`FFmpeg kaynak paketi (${record.bundle.file}) yok ya da kayıttaki dosya değil`);
+  if (!named) fails.push('FFMPEG-LGPL.md kaynak paketini (SHA-256) anmıyor');
+  return { blockers, fails, check };
 }
 
 function runtimeProbe(L, fails) {
