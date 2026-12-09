@@ -30,10 +30,11 @@ export function defaultCameraLayout(): CameraLayout {
   return {
     visible: true,
     position: { x: 0.885, y: 0.8 },
-    size: 0.27,
-    shape: 'circle',
+    // A square with soft corners, big enough to read a face at 1080p (~356 px tall).
+    size: 0.33,
+    shape: 'rounded',
     aspect: 16 / 9,
-    cornerRadius: 0.22,
+    cornerRadius: 0.1,
     border: { width: 0, color: '#FFFFFF' },
     shadow: { opacity: 0.35, blur: 28 },
     mirror: true,
@@ -87,7 +88,7 @@ export function defaultVariants(): Variant[] {
     {
       id: 'v_9x16', name: '9:16', width: 1080, height: 1920, zoomStrength: 0.55,
       frameOverride: { aspectMode: 'fill', padding: 0.05, area: { x: 0, y: 0, w: 1, h: 0.66 } },
-      cameraOverride: { position: { x: 0.5, y: 0.835 }, size: 0.24, shape: 'circle' },
+      cameraOverride: { position: { x: 0.5, y: 0.835 }, size: 0.24 },
     },
     {
       id: 'v_1x1', name: '1:1', width: 1080, height: 1080,
