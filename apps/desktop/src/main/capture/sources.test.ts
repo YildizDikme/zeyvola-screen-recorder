@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findMatchingSource, isPortalSourceId, isWaylandSession, sourceTypesFor, type PickedTarget, type SourceLike } from './sources';
+import { findMatchingSource, isPortalSourceId, isWaylandSession, listingGroups, lookupTypes, sourceTypesFor, type PickedTarget, type SourceLike } from './sources';
 
 const src = (id: string, name: string, display_id = ''): SourceLike => ({ id, name, display_id });
 const pick = (kind: PickedTarget['kind'], sourceId: string, displayId?: string): PickedTarget => ({ kind, sourceId, ...(displayId ? { displayId } : {}) });
@@ -78,6 +78,21 @@ describe('Linux capture sources', () => {
     expect(sourceTypesFor('linux', { XDG_SESSION_TYPE: 'x11', DISPLAY: ':0' })).toEqual(['screen', 'window']);
     expect(sourceTypesFor('linux', { DISPLAY: ':99' })).toEqual(['screen', 'window']);
     expect(sourceTypesFor('linux', { XDG_SESSION_TYPE: 'wayland', WAYLAND_DISPLAY: 'wayland-0' })).toEqual(['screen']);
+  });
+
+  it('lists screens and windows one after the other on Linux, together elsewhere', () => {
+    expect(listingGroups('linux', { DISPLAY: ':99' })).toEqual([['screen'], ['window']]);
+    expect(listingGroups('linux', { XDG_SESSION_TYPE: 'wayland' })).toEqual([['screen']]);
+    expect(listingGroups('darwin', {})).toEqual([['screen', 'window']]);
+    expect(listingGroups('win32', {})).toEqual([['screen', 'window']]);
+  });
+
+  it('looks the picked source up again among its own kind only', () => {
+    expect(lookupTypes('display', 'win32', {})).toEqual(['screen']);
+    expect(lookupTypes('region', 'darwin', {})).toEqual(['screen']);
+    expect(lookupTypes('window', 'linux', { DISPLAY: ':0' })).toEqual(['window']);
+    // Wayland: no windows, so a window target finds nothing (and the recording does not start).
+    expect(lookupTypes('window', 'linux', { XDG_SESSION_TYPE: 'wayland' })).toEqual([]);
   });
 
   it('treats only Linux ids with the portal mark as portal sources', () => {

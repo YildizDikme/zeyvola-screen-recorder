@@ -12,7 +12,7 @@ import type { ProbedFile } from './helper-client';
 import { NativeMacBackend } from './native-macos';
 import { parseSessionLog, recoverAbandoned, recoverFolder, SESSION_FILE, type FolderResult, type ProjectEntry, type RecoveryDeps } from './recovery';
 import { RecorderCrash, type CaptureBackend } from './types';
-import { sourceTypesFor } from './sources';
+import { listingGroups } from './sources';
 import { WebCaptureBackend } from './web-backend';
 import { probeWebmFolder } from './webm-probe';
 
@@ -101,7 +101,8 @@ export class CaptureManager extends EventEmitter {
     const displays = screen.getAllDisplays();
     const primaryId = String(screen.getPrimaryDisplay().id);
     const isPrimary = (s: SourceInfo) => s.kind === 'display' && s.displayId === primaryId;
-    const sources = await desktopCapturer.getSources({ types: sourceTypesFor(), thumbnailSize: { width: 480, height: 300 }, fetchWindowIcons: true });
+    const sources: Electron.DesktopCapturerSource[] = [];
+    for (const types of listingGroups()) sources.push(...await desktopCapturer.getSources({ types, thumbnailSize: { width: 480, height: 300 }, fetchWindowIcons: true }));
     return sources.map((s): SourceInfo => {
       const isScreen = s.id.startsWith('screen:');
       // A screen picked in the Wayland portal's dialog names no display: its place on the desktop is

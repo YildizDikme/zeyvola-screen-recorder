@@ -15,7 +15,7 @@ import type { ProbedFile } from './helper-client';
 import { InputHelper, inputHelperArgs, inputHelperAvailable, inputHelperPath, windowIdOf, type PointerEvent, type WindowBoundsEvent } from './input-helper';
 import { parseSessionLog, SESSION_FILE } from './recovery';
 import { nowMs, SessionClock } from './session-clock';
-import { findMatchingSource, isPortalSourceId, sourceTypesFor } from './sources';
+import { findMatchingSource, isPortalSourceId, lookupTypes } from './sources';
 import { RecorderCrash, type BackendResult, type BackendStartArgs, type CaptureBackend } from './types';
 import { probeWebmFolder } from './webm-probe';
 
@@ -131,10 +131,12 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
     // made. Chromium keeps that choice under this id (with the portal's restore token when it gives
     // one), so recording it needs no second dialog; asking for the list again would open the dialog
     // again and give a new id. If the portal cannot restore the choice it asks the person again.
-    // Everywhere else the source is looked up again and must still be exactly the one picked.
+    // Everywhere else the source is looked up again, among its own kind only, and must still be
+    // exactly the one picked.
+    const types = lookupTypes(t.kind);
     const src = isPortalSourceId(t.sourceId)
       ? { id: t.sourceId, name: t.label }
-      : findMatchingSource(await step(desktopCapturer.getSources({ types: sourceTypesFor(), thumbnailSize: { width: 0, height: 0 } })), t);
+      : types.length ? findMatchingSource(await step(desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 } })), t) : undefined;
     if (!src) throw new Error(tm("Seçilen kaynak artık mevcut değil."));
     const win = this.openWindow();
     const gone = this.gone!;

@@ -45,6 +45,23 @@ export function sourceTypesFor(platform: NodeJS.Platform = process.platform, env
 }
 
 /**
+ * How to ask desktopCapturer for the list the recording screen shows: groups of types, asked one
+ * group after the other. Linux under X11: screens, then windows. Asked together, Chromium runs its
+ * X11 screen and window capturers at the same time, and the screen capturer can fail to start
+ * ("Failed to initialize pixel buffer"), leaving no screen in the list.
+ */
+export function listingGroups(platform: NodeJS.Platform = process.platform, env: Record<string, string | undefined> = process.env): ('screen' | 'window')[][] {
+  const types = sourceTypesFor(platform, env);
+  return platform === 'linux' ? types.map((t) => [t]) : [types];
+}
+
+/** The types to look the picked source up again with when recording starts: only its own kind. */
+export function lookupTypes(kind: PickedTarget['kind'], platform: NodeJS.Platform = process.platform, env: Record<string, string | undefined> = process.env): ('screen' | 'window')[] {
+  const want = kind === 'window' ? 'window' : 'screen';
+  return sourceTypesFor(platform, env).filter((t) => t === want);
+}
+
+/**
  * A source chosen in the desktop portal's dialog (Linux, Wayland): Chromium marks such ids with
  * ":s" (DesktopMediaID::IdType::kNativePickerSession), e.g. "screen:3:0:s". The number counts
  * portal sessions, not screens: it means nothing outside this run of the app.
