@@ -508,4 +508,7 @@ export const PT: Record<string, string> = {
   "Ekran kaydı izni yok. Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Ses Kaydı bölümünde Zeyvola'yı açın, sonra Zeyvola'yı yeniden başlatın. Zeyvola listede açık görünüyorsa (ör. bir güncellemeden sonra), onu \"–\" ile listeden kaldırıp yeniden izin verin.": "Sem permissão de gravação de tela. Ative o Zeyvola em Ajustes do Sistema › Privacidade e Segurança › Gravação de Tela e Áudio do Sistema e reinicie o Zeyvola. Se o Zeyvola já aparecer ativado ali (por exemplo, após uma atualização), remova-o da lista com \"–\" e permita-o novamente.",
   "Yeniden başlat": "Reiniciar",
   "Kaynak bulunamadı. Linux'ta ekran paylaşımı için xdg-desktop-portal ve PipeWire gerekir; açılan paylaşım penceresinde ekranı seçin, ardından listeyi yenileyin.": "Nenhuma fonte encontrada. No Linux, o compartilhamento de tela exige xdg-desktop-portal e PipeWire; escolha a tela na janela de compartilhamento que abrir e depois atualize a lista.",
+  "Uygulama beklenmedik şekilde kapanırsa ya da bir kayıt yarıda kalırsa nedeni bu bilgisayardaki bir günlük dosyasına yazılır. Dosya hiçbir yere gönderilmez; bir sorun bildirirken ekleyebilirsiniz.": "Se o aplicativo fechar inesperadamente ou uma gravação parar no meio, o motivo é registrado em um arquivo de log neste computador. O arquivo nunca é enviado a lugar nenhum; você pode anexá-lo ao relatar um problema.",
+  "Günlük klasörünü aç": "Abrir pasta de logs",
+  "Günlük klasörü açılamadı: {msg}": "Não foi possível abrir a pasta de logs: {msg}",
 };
