@@ -76,6 +76,16 @@ export async function runUiTest(): Promise<unknown> {
     return `${cards.length} proje kartı: ${cards[0]}`;
   });
   if (!opened) return { suite: 'ui', ok: false, checks, shots, dist: DIST };
+  // Usage test 2026-12-10: after the app was killed mid-recording, the next start did not recover
+  // the recording. The recovery reads the project while the project list loads, and the list's
+  // rescan emptied the store's lookup first ("project not found"). Opening a project failed alike.
+  await step('Proje listesi yenilenirken proje açılır (açılıştaki kayıt kurtarması da projeyi böyle okur)', async () => {
+    for (let i = 1; i <= 5; i++) {
+      const [list, again] = await Promise.all([api.listProjects(), api.openProject(sample.id)]);
+      expect(again.id === sample.id && list.some((p) => p.id === sample.id), `deneme ${i}: açılan ${again.id}, listede ${list.length} proje`);
+    }
+    return '5 deneme, hepsi açıldı';
+  });
   const { store } = currentEditor(sample.id)!;
   const autoZooms = () => store.project.zooms.filter((z) => z.origin === 'auto').length;
   const manualZooms = () => store.project.zooms.filter((z) => z.origin === 'manual').length;
