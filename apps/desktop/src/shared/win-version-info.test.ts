@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeVersionInfo, encodeVersionInfo, findVersionResources, setVersionInfo, versionParts } from '../../../../tools/win-version-info.mjs';
 import { cached } from '../../../../tools/electron-artifacts.mjs';
@@ -36,12 +37,22 @@ describe('Windows version information', () => {
   });
 });
 
+/**
+ * One file of a zip, to memory. Windows has no unzip: its own bsdtar (System32\tar.exe) reads zip
+ * files, named by full path because Git's GNU tar, earlier on PATH on CI runners, cannot.
+ */
+function readFromZip(zip: string, name: string): Buffer {
+  const maxBuffer = 512 * 1024 * 1024;
+  if (process.platform !== 'win32') return execFileSync('unzip', ['-p', zip, name], { maxBuffer });
+  return execFileSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-x', '-O', '-f', zip, name], { maxBuffer });
+}
+
 // The real executable from Electron's official Windows zip (in the download cache when the Windows package was built).
 const zip = cached('electron:win32:x64');
 describe.skipIf(!zip || !existsSync(zip))('Electron for Windows executable', () => {
   // Unpacked once: the executable is about 250 MB.
   let exe: Buffer;
-  beforeAll(() => { exe = execFileSync('unzip', ['-p', zip!, 'electron.exe'], { maxBuffer: 512 * 1024 * 1024 }); }, 120_000);
+  beforeAll(() => { exe = readFromZip(zip!, 'electron.exe'); }, 120_000);
   const original = (): Buffer => Buffer.from(exe);
 
   it("replaces Electron's details with Zeyvola's and changes nothing else in the file", () => {
