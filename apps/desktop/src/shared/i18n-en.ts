@@ -7,6 +7,7 @@ export const EN: Record<string, string> = {
   "Zaten bir kayıt sürüyor": "A recording is already in progress",
   "Kamera hazırlanıyor…": "Preparing camera…",
   "Disk alanı azaldı; kayıt güvenli şekilde durduruluyor.": "Disk space is low; stopping the recording safely.",
+  "Disk alanı azaldı; kayıt güvenli şekilde durduruldu.": "Disk space was low; the recording was stopped safely.",
   "Ekran kaydı oluşmadı.": "No screen recording was produced.",
   "Kayıt {date}": "Recording {date}",
   "Yalnızca macOS": "macOS only",
