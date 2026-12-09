@@ -54,6 +54,8 @@ export interface CaptureState {
 export interface CaptureResult {
   projectId: string;
   recordingId: string;
+  /** Why the recording stopped by itself (it is saved), shown once in the editor. */
+  notice?: string;
 }
 
 /** A recording rebuilt from its files after the recorder stopped unexpectedly. */

@@ -59,9 +59,14 @@ export class NativeMacBackend extends EventEmitter implements CaptureBackend {
   private prepared = false;
   private recording = false;
 
-  constructor() {
+  /** `helper`: tests run a stand-in (command and arguments before the helper's own). */
+  constructor(private readonly helper?: { command: string; args: string[] }) {
     super();
-    this.available = process.platform === 'darwin' && existsSync(helperPath());
+    this.available = helper ? true : process.platform === 'darwin' && existsSync(helperPath());
+  }
+
+  private command(): { command: string; args: string[] } {
+    return this.helper ?? { command: helperPath(), args: [] };
   }
 
   /** Built on every read so the reason follows the current language. */
@@ -92,7 +97,8 @@ export class NativeMacBackend extends EventEmitter implements CaptureBackend {
     this.args = args;
     this.prepared = false;
     this.recording = false;
-    const client = new HelperClient(helperPath());
+    const helper = this.command();
+    const client = new HelperClient(helper.command, helper.args);
     this.client = client;
     client.on('message', (m: HelperMessage) => this.onMessage(m));
     client.on('exit', (code: number | null, tail: string) => {
@@ -156,7 +162,8 @@ export class NativeMacBackend extends EventEmitter implements CaptureBackend {
   }
 
   probe(dir: string): Promise<ProbedFile[]> {
-    return probeFiles(helperPath(), dir);
+    const helper = this.command();
+    return probeFiles(helper.command, dir, helper.args);
   }
 
   async cancel(): Promise<void> {
@@ -165,7 +172,14 @@ export class NativeMacBackend extends EventEmitter implements CaptureBackend {
     this.prepared = false;
     this.recording = false;
     if (!client) return;
+    // Returns once the helper is gone: the app removes the recording folder next, and the helper's
+    // writers and capture streams can still touch their files for a moment after "cancel".
+    const gone = new Promise<void>((resolve) => {
+      if (!client.running) resolve();
+      else client.once('exit', () => resolve());
+    });
     client.send({ cmd: 'cancel' });
     client.close(1500);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
   }
 }
