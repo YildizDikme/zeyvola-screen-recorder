@@ -4,6 +4,30 @@ Bu dosya Zeyvola'nın sürümlerindeki önemli değişiklikleri listeler.
 
 *This file lists notable changes in each Zeyvola release.*
 
+## 0.2.0 — 2026-12-10
+
+Kararlılık ve düzenleme sürümü: kayıt sırasındaki çökmeler, iptal ve çok kısa kayıtlar artık iz bırakmadan ya da kayıp olmadan ele alınıyor; zoom sırasında kamera yer açıyor. macOS (Apple Silicon ve Intel) ve Windows 10/11 x64.
+
+*A stability and editing release: crashes during recording, cancelled and very short recordings are now handled without leftovers or loss, and the camera makes room while a zoom is on. macOS (Apple silicon and Intel) and Windows 10/11 x64.*
+
+### Yenilikler / New
+- Otomatik zoom sırasında kamera baloncuğu küçülüyor, zoom biterken onunla birlikte eski boyuna dönüyor. Varsayılan küçülme %75; Kamera › Zoom sırasında bölümünden kapatılabilir ya da ayarlanabilir. *While an automatic zoom is on, the camera bubble shrinks and grows back with it. The default is 75%; turn it off or adjust it in Camera › While zoomed.*
+- Yeni projelerde kamera daire yerine yumuşak köşeli kare ve daha büyük (tuval yüksekliğinin %45'i); baloncuk tuvalin dışına taşmıyor. Daireyle kaydedilmiş eski projeler olduğu gibi açılır. *New projects show the camera as a larger square with soft corners (45% of the canvas height), and the bubble never sticks out of the canvas. Older projects saved with a circle open unchanged.*
+- Kapanma günlüğü: uygulama beklenmedik şekilde kapanırsa ya da bir kayıt yarıda kalırsa nedeni bu bilgisayardaki bir günlük dosyasına yazılır (Ayarlar › Günlük klasörünü aç). Dosya hiçbir yere gönderilmez. *Crash log: if the app quits unexpectedly or a recording is cut short, the reason is written to a log file on this computer (Settings › Open log folder). It is never sent anywhere.*
+- Zaman çizelgesindeki Mikrofon ve Sistem sesi satırları kaldırıldı; ses kaydı ve dışa aktarma değişmedi. *The Microphone and System audio rows were removed from the timeline; audio recording and export are unchanged.*
+
+### Düzeltmeler / Fixes
+- Kayıt sırasında uygulama çökerse kayıt açılışta projesine geri ekleniyor; kurtarılamıyorsa bu açıkça söyleniyor. *If the app crashes during a recording, the recording is added back to its project on the next launch; if it cannot be recovered, the app says so.*
+- İptal edilen kaydın kamera, mikrofon ve ekran dosyaları siliniyor; boş proje kalmıyor. *Cancelling a recording deletes its camera, microphone and screen files and leaves no empty project.*
+- Çok kısa bir kayıtta teknik hata metni yerine "Kayıt çok kısaydı; kaydedilmedi." yazıyor. *A very short recording shows "The recording was too short; nothing was saved." instead of a technical error.*
+- Kayıt penceresinin çökmesi, iptal sırasındaki yarışlar ve kaydın kendiliğinden durması düzeltildi. *Fixed the recording window crashing, races while cancelling, and recordings stopping on their own.*
+- Bozuk bir proje dosyası projeyi kaybettirmiyor; proje dosyaları yarıda kalmayacak biçimde yazılıyor. Windows'ta Media Foundation kaydının bitirilmesi düzeltildi. *A damaged project file no longer loses the project, and project files are written so that a cut-off write cannot corrupt them. Fixed finishing Media Foundation recordings on Windows.*
+- Kayıt yardımcılarında 13 hata: Windows'ta sonsuza kadar dönebilen iki döngü, bellek sızıntıları, yarım kalan ses dosyasının başarılı sayılması, macOS'ta uygulama kapanınca yardımcının ölmesi ya da asılı kalması, kayıt dururken işaret koyunca çökme. *13 fixes in the recording helpers: two loops that could spin forever on Windows, memory leaks, a cut-off audio file reported as complete, the helper dying or hanging when the app quit on macOS, and a crash when adding a marker while stopping.*
+- Zaman çizelgesinde blokların başına tıklanabiliyor; video eklenince çizelge yeni klibi gösteriyor; kaydın başında kamera siyah görünmüyor; kamerasız kayıtta Dinamik kamera aracı soluk ve nedenini söylüyor. *Block edges on the timeline can be clicked; adding a video scrolls the timeline to the new clip; the camera no longer shows black at the start of a recording; without a camera, the Dynamic camera tool is dimmed and says why.*
+
+### Testler / Tests
+- macOS ve Windows kayıt yardımcıları için ilk testler; çökme, iptal, başlamadan bitirme ve çok kısa kayıt senaryoları gerçek uygulamayla uçtan uca deneniyor; Windows'ta seçilen pencerenin gerçekten kaydedildiği denetleniyor. *First tests for the macOS and Windows recording helpers; crash, cancel, stop-before-start and very short recordings are tested end to end with the real app; on Windows, the test checks that the chosen window is the one recorded.*
+
 ## 0.1.0 — 2026-11-13
 
 İlk sürüm. macOS (Apple Silicon ve Intel) ve Windows 10/11 x64. Windows'ta otomatik testler GitHub'ın Windows makinesinde geçti; uygulama gerçek bir Windows bilgisayarda kurulup kayıt yapılarak denendi. Her donanımda denenmedi.
