@@ -13,7 +13,7 @@ type Route =
   | { name: 'home' }
   | { name: 'settings' }
   | { name: 'new'; kind?: 'display' | 'window' | 'region' }
-  | { name: 'editor'; opened: OpenedProject };
+  | { name: 'editor'; opened: OpenedProject; notice?: string };
 
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -39,7 +39,8 @@ export function App() {
     const off2 = api.onCaptureFinished(async (r) => {
       try {
         const opened = await api.openProject(r.projectId);
-        setRoute({ name: 'editor', opened });
+        // A recording that stopped by itself (display unplugged, disk full) says why, once.
+        setRoute({ name: 'editor', opened, notice: r.notice });
       } catch (e) {
         setError((e as Error).message);
       }
@@ -66,7 +67,7 @@ export function App() {
   if (route.name === 'editor') {
     // A recording just rebuilt after a crash: say so once in the editor.
     const recovered = recoveries.find((r) => r.projectId === route.opened.id);
-    return <Editor key={route.opened.id} opened={route.opened} notice={recovered?.message}
+    return <Editor key={route.opened.id} opened={route.opened} notice={recovered?.message ?? route.notice}
       onNoticeShown={() => { if (recovered) void api.dismissRecovery(recovered.recordingId); }}
       onBack={() => { setRoute({ name: 'home' }); setRefreshKey((k) => k + 1); }} />;
   }

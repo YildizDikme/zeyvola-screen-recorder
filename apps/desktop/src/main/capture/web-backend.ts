@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { appendFileSync } from 'node:fs';
-import { open, type FileHandle } from 'node:fs/promises';
+import { appendFileSync, existsSync } from 'node:fs';
+import { open, readFile, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { desktopCapturer, screen, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { MediaSource, SourceKind } from '@zeyvola/project-model';
@@ -11,10 +11,12 @@ import type { BackendInfo } from '@zeyvola/protocol';
 import { removeQuiet } from '../fsutil';
 import { tm } from '../settings';
 import { BoundsTimeline, CursorTracker } from './cursor-tracker';
+import type { ProbedFile } from './helper-client';
 import { InputHelper, inputHelperArgs, inputHelperAvailable, inputHelperPath, windowIdOf, type PointerEvent, type WindowBoundsEvent } from './input-helper';
-import { SESSION_FILE } from './recovery';
+import { parseSessionLog, SESSION_FILE } from './recovery';
 import { nowMs, SessionClock } from './session-clock';
-import type { BackendResult, BackendStartArgs, CaptureBackend } from './types';
+import { RecorderCrash, type BackendResult, type BackendStartArgs, type CaptureBackend } from './types';
+import { probeWebmFolder } from './webm-probe';
 
 interface OpenFile {
   kind: SourceKind;
@@ -28,6 +30,8 @@ interface OpenFile {
   /** Sent with the first chunk; written to the session log once the recording clock runs. */
   first?: TrackMeta;
   logged?: boolean;
+  /** A write failed (disk full): the file ends at its last whole chunk and takes no more. */
+  failed?: boolean;
 }
 
 type TrackMeta = { firstFrameMs: number | null; width?: number; height?: number; fps?: number; sampleRate?: number; channels?: number };
@@ -71,6 +75,18 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
   private readyWaiter: { resolve: () => void; reject: (e: Error) => void } | null = null;
   private prepared: Promise<void> | null = null;
   private closedWaiter: (() => void) | null = null;
+  /**
+   * Rejects (RecorderCrash) when the current capture window's page dies, fails to load or the
+   * window closes. Every wait on the page races with it, so none of them hangs on a dead window.
+   */
+  private gone: Promise<never> | null = null;
+  /** Set when the window died during a recording: stop() reports it instead of waiting. */
+  private lost: RecorderCrash | null = null;
+  /** Bumped by cancel(): a preparation still under way stops at its next step. */
+  private generation = 0;
+  /** stop() is closing the files: their closing is expected, and a dying window is its to report. */
+  private stopping = false;
+  private interrupted = false;
   private seq = 0;
   /**
    * session.jsonl in the recording folder, the same log the native helpers keep (recovery.ts):
@@ -90,43 +106,94 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
 
   prepare(args: BackendStartArgs): Promise<void> {
     if (!this.prepared) {
-      this.prepared = this.doPrepare(args).catch(async (e: unknown) => {
-        await this.stopInput();
+      const generation = this.generation;
+      this.prepared = this.doPrepare(args, generation).catch(async (e: unknown) => {
+        // After a cancel, the cancel has stopped the helper (and a newer preparation may own one).
+        if (generation === this.generation) await this.stopInput();
         throw e;
       });
     }
     return this.prepared;
   }
 
-  private async doPrepare(args: BackendStartArgs): Promise<void> {
+  private async doPrepare(args: BackendStartArgs, generation: number): Promise<void> {
+    // Cancelled meanwhile: stop here, before opening the window and the devices.
+    const live = () => { if (generation !== this.generation) throw new Error(tm("Kayıt iptal edildi.")); };
+    const step = async <T>(p: Promise<T>): Promise<T> => {
+      try { const v = await p; live(); return v; } catch (e) { live(); throw e; }
+    };
     this.args = args;
     this.markers = [];
-    await this.startInput(args);
-    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } });
+    await step(this.startInput(args, generation));
+    const sources = await step(desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } }));
     const src = sources.find((s) => s.id === args.config.target.sourceId);
     if (!src) throw new Error(tm("Seçilen kaynak artık mevcut değil."));
-    const win = this.createWindow();
-    this.win = win;
+    const win = this.openWindow();
+    const gone = this.gone!;
     const loopback = args.config.systemAudio && process.platform === 'win32';
     win.webContents.session.setDisplayMediaRequestHandler((_req, cb) => {
       cb(loopback ? { video: src, audio: 'loopback' } : { video: src });
     });
-    await new Promise<void>((res) => win.webContents.once('did-finish-load', () => res()));
+    await step(Promise.race([new Promise<void>((res) => win.webContents.once('did-finish-load', () => res())), gone]));
     const ready = new Promise<void>((resolve, reject) => { this.readyWaiter = { resolve, reject }; });
-    win.webContents.send('cw:prepare', {
+    this.send('cw:prepare', {
       config: args.config,
       pixelWidth: Math.round(args.displayBounds.w * args.scaleFactor),
       pixelHeight: Math.round(args.displayBounds.h * args.scaleFactor),
       systemAudio: loopback,
     });
-    await withTimeout(ready, 20_000, tm("Kamera veya mikrofon hazırlanamadı (zaman aşımı)."));
+    await step(withTimeout(Promise.race([ready, gone]), 20_000, tm("Kamera veya mikrofon hazırlanamadı (zaman aşımı).")));
+  }
+
+  /** Opens the capture window and watches it: see `gone`. */
+  private openWindow(): BrowserWindow {
+    const win = this.createWindow();
+    this.win = win;
+    this.lost = null;
+    const gone = new Promise<never>((_resolve, reject) => {
+      const fail = () => reject(new RecorderCrash(tm("Kayıt penceresi beklenmedik şekilde kapandı.")));
+      win.webContents.on('render-process-gone', fail);
+      win.webContents.on('did-fail-load', (_e, _code, _description, _url, isMainFrame) => { if (isMainFrame) fail(); });
+      win.on('closed', fail);
+    });
+    // destroyWindow() lets go of the window before destroying it; any other end is unexpected.
+    gone.catch((e: RecorderCrash) => { if (this.win === win) void this.windowLost(win, e); });
+    this.gone = gone;
+    return win;
+  }
+
+  /**
+   * The capture window died on its own. Waits on it fail by themselves (they race with `gone`);
+   * during a recording, what reached the disk is kept for recovery and the manager is told.
+   */
+  private async windowLost(win: BrowserWindow, e: RecorderCrash): Promise<void> {
+    this.win = null;
+    if (!win.isDestroyed()) win.destroy(); // a crashed page leaves its (hidden) window behind
+    if (!this.sessionLog || this.stopping) return; // not recording yet, or stop() reports it
+    this.lost = e;
+    this.sessionLog = null; // no clean end in the log: recovery rebuilds the recording from it
+    await this.release(true);
+    this.emit('crashed', e);
+  }
+
+  /** Sends to the capture page if it is still there (a destroyed window throws, a crashed page drops it). */
+  private send(channel: string, payload?: unknown): void {
+    const win = this.win;
+    if (!win || win.isDestroyed()) return;
+    try { win.webContents.send(channel, payload); } catch { /* gone meanwhile: `gone` reports it */ }
+  }
+
+  /** Measures the files a session left in `dir` (recovery after a crash; recovery.ts). */
+  async probe(dir: string): Promise<ProbedFile[]> {
+    const log = parseSessionLog(await readFile(join(dir, SESSION_FILE), 'utf8'));
+    return probeWebmFolder(dir, log?.tracks.map((t) => t.name) ?? []);
   }
 
   /**
    * Starts the pointer helper before recording, so the first clicks are not missed. For a window
    * it also reports the window's bounds, starting before "ready", so they are known at the start.
    */
-  private async startInput(args: BackendStartArgs): Promise<void> {
+  private async startInput(args: BackendStartArgs, generation: number): Promise<void> {
     this.clicksRecorded = false;
     this.windowArea = null;
     await this.stopInput();
@@ -152,6 +219,8 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
       });
     }
     if (await input.start()) {
+      // Cancelled while it started: the cancel could not stop it yet.
+      if (generation !== this.generation) { await input.stop(); return; }
       this.input = input;
       this.clicksRecorded = true;
     }
@@ -166,8 +235,9 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
   async start(args: BackendStartArgs): Promise<void> {
     await this.prepare(args);
     const started = new Promise<number>((resolve, reject) => { this.startedWaiter = { resolve, reject }; });
-    this.win?.webContents.send('cw:go');
-    const startedAt = await withTimeout(started, 15_000, tm("Kayıt başlatılamadı (zaman aşımı)."));
+    this.send('cw:go');
+    const startedAt = await withTimeout(Promise.race([started, this.gone!]), 15_000, tm("Kayıt başlatılamadı (zaman aşımı)."));
+    this.interrupted = false;
     this.clock.start(startedAt);
     const t = args.config.target;
     // A window is followed through the helper's reports; without them its cursor log cannot be placed.
@@ -231,11 +301,29 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
     if (!f) return Promise.reject(new Error('Bilinmeyen dosya'));
     if (first && !f.first) f.first = first;
     f.queue = f.queue.then(async () => {
-      await f.fh.write(data);
+      if (f.failed) return;
+      try {
+        await f.fh.write(data);
+      } catch {
+        this.writeFailed(f);
+        return;
+      }
       f.bytes += data.byteLength;
       this.logTrack(f); // after the data, so the log never names an empty file
     });
     return f.queue;
+  }
+
+  /**
+   * A chunk could not be written (disk full, drive gone). The file keeps what it has (a block cut
+   * off at its end is skipped when it is read) and is closed; the recording stops and is saved.
+   */
+  private writeFailed(f: OpenFile): void {
+    f.failed = true;
+    f.meta ??= f.first ?? { firstFrameMs: null };
+    void f.fh.close().catch(() => undefined);
+    this.interrupt(tm("Kayıt diske yazılamadı (disk dolu olabilir); o ana kadar kaydedilenler saklanıyor."));
+    if (this.allClosed()) this.closedWaiter?.();
   }
 
   async onClose(handle: string, meta: NonNullable<OpenFile['meta']>): Promise<void> {
@@ -245,7 +333,21 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
     await f.queue;
     await f.fh.sync().catch(() => undefined);
     await f.fh.close().catch(() => undefined);
-    if ([...this.files.values()].every((x) => x.meta)) this.closedWaiter?.();
+    // Unasked, a recorder stops when its track ends: for the screen, the display was unplugged,
+    // the recorded window closed or the system stopped the sharing. Nothing more is recorded.
+    if (f.kind === 'screen') this.interrupt(tm("Ekran kaydı durdu (ekran ayrılmış ya da paylaşım kapatılmış olabilir); o ana kadar kaydedilenler saklanıyor."));
+    if (this.allClosed()) this.closedWaiter?.();
+  }
+
+  private allClosed(): boolean {
+    return this.files.size > 0 && [...this.files.values()].every((x) => x.meta);
+  }
+
+  /** Asks the manager to stop and save, once, if this happens during a recording (not while stopping). */
+  private interrupt(message: string): void {
+    if (this.interrupted || !this.sessionLog || this.stopping) return;
+    this.interrupted = true;
+    this.emit('interrupted', new Error(message));
   }
 
   onReady(): void {
@@ -283,14 +385,14 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
   async pause(): Promise<void> {
     const at = nowMs();
     this.clock.pause(at);
-    this.win?.webContents.send('cw:pause');
+    this.send('cw:pause');
     this.log({ e: 'pause', t: this.clock.ticks(at), atMs: at });
   }
 
   async resume(): Promise<void> {
     const at = nowMs();
     this.clock.resume(at);
-    this.win?.webContents.send('cw:resume');
+    this.send('cw:resume');
     this.log({ e: 'resume', t: this.clock.ticks(at), atMs: at });
   }
 
@@ -304,16 +406,40 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
   async stop(): Promise<BackendResult> {
     const args = this.args;
     if (!args) throw new Error('Oturum yok');
+    if (this.lost) throw this.lost; // the window died; its 'crashed' is being handled
+    this.stopping = true;
+    try {
+      return await this.finish(args);
+    } finally {
+      this.stopping = false;
+    }
+  }
+
+  private async finish(args: BackendStartArgs): Promise<BackendResult> {
     const durationMs = this.clock.elapsedMs();
     const allClosed = new Promise<void>((res) => {
       this.closedWaiter = res;
-      if (this.files.size > 0 && [...this.files.values()].every((x) => x.meta)) res();
+      if (this.allClosed()) res();
     });
-    this.win?.webContents.send('cw:stop');
-    await withTimeout(allClosed, 20_000, tm("Kayıt dosyaları kapatılamadı.")).catch((e) => this.emit('error', e));
+    this.send('cw:stop');
+    let crash = null as RecorderCrash | null;
+    await withTimeout(Promise.race([allClosed, this.gone ?? allClosed]), 20_000, tm("Kayıt dosyaları kapatılamadı.")).catch((e: Error) => {
+      if (e instanceof RecorderCrash) crash = e;
+      else this.emit('error', e);
+    });
+    this.closedWaiter = null;
+    if (crash) {
+      // The page died while closing its files: keep them, without a clean end, for recovery.
+      this.sessionLog = null;
+      await this.release(true);
+      this.destroyWindow();
+      throw crash;
+    }
     await this.stopInput();
-    const cursorLogged = !!this.tracker;
-    await this.tracker?.stop();
+    const tracker = this.tracker;
+    await tracker?.stop();
+    // A log that could not even be created is not offered to the editor.
+    const cursorLogged = !!tracker && (!tracker.failed || existsSync(join(args.outDir, 'cursor.jsonl')));
     this.tracker = null;
     this.windowArea = null;
     this.destroyWindow();
@@ -352,26 +478,39 @@ export class WebCaptureBackend extends EventEmitter implements CaptureBackend {
   }
 
   async cancel(): Promise<void> {
+    this.generation++;
     this.log({ e: 'cancelled' });
     this.sessionLog = null;
-    this.win?.webContents.send('cw:stop');
-    await new Promise((r) => setTimeout(r, 300));
+    if (this.win) {
+      this.send('cw:stop');
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    await this.release(false);
+    this.destroyWindow();
+  }
+
+  /** Lets go of the pointer helper, the cursor log and the files; `keep` leaves the files on disk. */
+  private async release(keep: boolean): Promise<void> {
     await this.stopInput();
     await this.tracker?.stop();
     this.tracker = null;
     this.windowArea = null;
-    for (const f of this.files.values()) {
-      await f.fh.close().catch(() => undefined);
-      await removeQuiet(f.path);
-    }
+    const files = [...this.files.values()];
     this.files.clear();
-    this.destroyWindow();
+    for (const f of files) {
+      await f.queue.catch(() => undefined);
+      if (keep) await f.fh.sync().catch(() => undefined);
+      await f.fh.close().catch(() => undefined);
+      if (!keep) await removeQuiet(f.path);
+    }
   }
 
   private destroyWindow(): void {
-    if (this.win && !this.win.isDestroyed()) this.win.destroy();
+    const win = this.win;
+    // First, so the 'closed' that destroy() causes is known to be ours (see openWindow).
     this.win = null;
     this.prepared = null;
+    if (win && !win.isDestroyed()) win.destroy();
   }
 }
 
