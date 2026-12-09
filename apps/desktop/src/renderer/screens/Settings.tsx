@@ -114,6 +114,10 @@ export function Settings({ embedded = false }: { embedded?: boolean }) {
         <h2>{t("Depolama ve gizlilik")}</h2>
         <p className="muted small"><Icon name="folder" size={14} /> {t("Projeler:")} <code>{info?.projectsRoot}</code></p>
         <p className="muted small"><Icon name="shield" size={14} /> {t("Kayıtlar, imleç ve tıklama verileri yalnızca bu bilgisayarda saklanır. Uygulama ağ isteği yapmaz ve telemetri göndermez.")}</p>
+        <p className="muted small"><Icon name="info" size={14} /> {t("Uygulama beklenmedik şekilde kapanırsa ya da bir kayıt yarıda kalırsa nedeni bu bilgisayardaki bir günlük dosyasına yazılır. Dosya hiçbir yere gönderilmez; bir sorun bildirirken ekleyebilirsiniz.")}</p>
+        <div className="row-actions">
+          <Button size="sm" variant="ghost" icon="folder" onClick={() => void api.revealLogs()}>{t("Günlük klasörünü aç")}</Button>
+        </div>
       </section>
       <LicensesSection />
       <section>

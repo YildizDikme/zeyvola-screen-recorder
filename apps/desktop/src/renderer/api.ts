@@ -87,6 +87,8 @@ export const api = {
   licenses: () => call<ThirdPartyInfo>('licenses:get'),
   openChromiumLicenses: () => call<void>('licenses:openChromium'),
   openThirdPartyNotices: () => call<void>('licenses:openNotices'),
+  /** Opens the folder of the local run log (how runs ended: crashes, failed recordings). */
+  revealLogs: () => call<void>('logs:reveal'),
 
   getSettings: () => call<SettingsInfo>('settings:get'),
   setLanguage: (language: LangSetting) => call<SettingsInfo>('settings:set', { language }),

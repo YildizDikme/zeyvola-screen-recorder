@@ -25,6 +25,7 @@ import { shortcutLabel } from '../shared/shortcut-label';
 import { suiteFromArgv } from '../shared/test-suite';
 import { getLastExportFolder, loadSettings, onSettingsChanged, setLastExportFolder, settingsInfo, tm, updateSettings } from './settings';
 import { ProjectStore } from './projects';
+import { describeError, RunLog } from './run-log';
 import { createCaptureWindow, createMainWindow, hideHud, hudWindow, showHud } from './windows';
 import { activateDll, askForTerms, dllFiles, recordAcceptance, startupAction, tellActivationFailed, termsAccepted } from './windows-terms';
 
@@ -50,7 +51,48 @@ if (SMOKE) {
   app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
 }
 
-if (!SMOKE && !CODEC_PROBE && !app.requestSingleInstanceLock()) app.quit();
+const PRIMARY = SMOKE || !!CODEC_PROBE || app.requestSingleInstanceLock();
+if (!PRIMARY) app.quit();
+
+// How runs end, in a local file (run-log.ts): crashed windows and helper processes, main process
+// errors, failed recordings, and a start after a run that never quit cleanly. Not for test runs,
+// nor for a second copy that is only here to wake the first one and quit.
+const runLog = SMOKE || CODEC_PROBE || !PRIMARY ? null : new RunLog({
+  dir: TEST_HOME ? join(TEST_HOME, 'logs') : app.getPath('logs'),
+  version: app.getVersion(),
+  platform: `${process.platform}-${process.arch}`,
+});
+if (runLog) {
+  runLog.start();
+  // app.quit() and app.exit() (relaunches included) both end here; a crash or a kill does not.
+  process.on('exit', (code) => runLog.end(code));
+  // The monitor only watches: Electron still shows its error dialog as before.
+  process.on('uncaughtExceptionMonitor', (e, origin) => runLog.write('main-exception', { origin, ...describeError(e) }));
+  // Electron only warns about these; listening hides that warning, so it is printed here instead.
+  process.on('unhandledRejection', (reason) => {
+    runLog.write('main-unhandled-rejection', describeError(reason));
+    process.stderr.write(`Yakalanmamış promise hatası: ${String(reason)}\n`);
+  });
+  app.on('render-process-gone', (_e, wc, d) => {
+    if (d.reason !== 'clean-exit') runLog.write('window-process-gone', { window: windowName(wc), reason: d.reason, exitCode: d.exitCode });
+  });
+  app.on('child-process-gone', (_e, d) => {
+    if (d.reason !== 'clean-exit') runLog.write('child-process-gone', { type: d.type, reason: d.reason, exitCode: d.exitCode, name: d.name, serviceName: d.serviceName });
+  });
+  app.on('browser-window-created', (_e, win) => {
+    const wc = win.webContents;
+    win.on('unresponsive', () => runLog.write('window-unresponsive', { window: windowName(wc) }));
+    win.on('responsive', () => runLog.write('window-responsive', { window: windowName(wc) }));
+  });
+}
+
+/** Which of our windows a web page belongs to, for the run log. */
+function windowName(wc: Electron.WebContents): string {
+  const is = (w: BrowserWindow | null) => !!w && !w.isDestroyed() && w.webContents === wc;
+  if (is(mainWindow)) return 'main';
+  if (is(hudWindow())) return 'hud';
+  return 'other';
+}
 // Windows: Microsoft's d3dcompiler_47.dll ships as "d3dcompiler_47.dll.terms-pending" and gets its
 // real name only after its terms are accepted (windows-terms.ts), so no process can load the
 // shipped copy before. Accepted earlier (an update brought the pending name again): rename it now,
@@ -364,6 +406,13 @@ function registerIpc(): void {
     if (error) throw new Error(tm("Lisans dosyası açılamadı: {msg}", { msg: error }));
   });
   handle('settings:set', ({ language }) => updateSettings({ language }));
+  // The folder of the run log (Settings › Storage and privacy), for sending it along with a problem report.
+  handleNoArgs('logs:reveal', async () => {
+    if (!runLog) return;
+    await mkdir(runLog.dir, { recursive: true });
+    const error = await shell.openPath(runLog.dir);
+    if (error) throw new Error(tm("Günlük klasörü açılamadı: {msg}", { msg: error }));
+  });
 
   // Videos added from the computer. The system file dialog runs here; the renderer only gets
   // a one-time token for the picked file, never a path it could choose itself.
@@ -651,6 +700,14 @@ async function boot(): Promise<void> {
   });
   // Cancelled or failed sessions bring the window back too.
   capture.on('state', (s) => { if ((s.phase === 'error' || s.phase === 'idle') && minimizedForCapture) restoreMain(); });
+  // The run log keeps the current phase (a run cut short says it was "recording") and each failed session.
+  let loggedPhase = capture.state.phase;
+  capture.on('state', (s) => {
+    if (!runLog || s.phase === loggedPhase) return;
+    if (s.phase === 'error') runLog.write('capture-error', { from: loggedPhase, backend: s.backend, message: s.message });
+    loggedPhase = s.phase;
+    runLog.setActivity(s.phase);
+  });
   registerIpc();
   openMainWindow();
   // Recordings left behind by a recorder or app that stopped mid-recording.
@@ -670,6 +727,7 @@ app.on('second-instance', () => restoreMain());
 
 app.whenReady().then(() => (CODEC_PROBE ? runCodecProbe(CODEC_PROBE, argAfter('--codec-fixtures')).then((code) => app.exit(code)) : boot())).catch((e) => {
   process.stderr.write(`Başlatma hatası: ${String(e)}\n`);
+  runLog?.write('startup-failed', describeError(e));
   app.exit(1);
 });
 
