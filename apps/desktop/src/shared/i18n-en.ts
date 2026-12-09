@@ -515,4 +515,7 @@ export const EN: Record<string, string> = {
   "Uygulama beklenmedik şekilde kapanırsa ya da bir kayıt yarıda kalırsa nedeni bu bilgisayardaki bir günlük dosyasına yazılır. Dosya hiçbir yere gönderilmez; bir sorun bildirirken ekleyebilirsiniz.": "If the app closes unexpectedly or a recording stops halfway, the reason is written to a log file on this computer. The file is never sent anywhere; you can attach it when you report a problem.",
   "Günlük klasörünü aç": "Open log folder",
   "Günlük klasörü açılamadı: {msg}": "Could not open the log folder: {msg}",
+  "Zeyvola açılamadı": "Zeyvola could not start",
+  "Başlatılırken bir hata oluştu:\n{detail}\n\nAyrıntılar şu klasördeki günlükte: {dir}": "Something went wrong while starting:\n{detail}\n\nDetails are in the log in this folder: {dir}",
+  "Başlatılırken bir hata oluştu:\n{detail}": "Something went wrong while starting:\n{detail}",
 };
