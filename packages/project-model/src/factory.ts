@@ -1,7 +1,7 @@
 import { FPS_30, secondsToTicks } from '@zeyvola/timing';
 import { presetTransition } from './easing';
 import type {
-  Background, CameraLayout, ID, MagnifierStyle, Project, Recording, Segment, Style, Variant,
+  Background, CameraLayout, CameraZoomStyle, ID, MagnifierStyle, Project, Recording, Segment, Style, Variant,
 } from './types';
 import { SCHEMA_VERSION } from './types';
 
@@ -41,6 +41,15 @@ export function defaultCameraLayout(): CameraLayout {
   };
 }
 
+/** Camera bubble size while zoomed in, as a fraction of its normal size (slider and evaluation). */
+export const CAMERA_ZOOM_SCALE = { min: 0.3, max: 0.95, default: 0.75 } as const;
+
+/** The bubble size while zoomed in that `style` asks for: the user's own size, else the default; held to the slider's range. */
+export function cameraZoomScaleOf(style: CameraZoomStyle): number {
+  const s = typeof style.scale === 'number' && Number.isFinite(style.scale) ? style.scale : CAMERA_ZOOM_SCALE.default;
+  return Math.min(CAMERA_ZOOM_SCALE.max, Math.max(CAMERA_ZOOM_SCALE.min, s));
+}
+
 /** Allowed ranges of the magnifier settings (sliders and evaluation both use them). */
 export const MAGNIFIER_LIMITS = {
   size: { min: 120, max: 560 },
@@ -64,6 +73,8 @@ export function defaultStyle(): Style {
       area: { x: 0, y: 0, w: 1, h: 1 },
     },
     camera: defaultCameraLayout(),
+    // No size: the default applies until the user picks one.
+    cameraOnZoom: { shrink: true },
     cursor: { visible: true, scale: 1.25, smoothing: 0.5, clickEffect: 'ring', hideWhenIdle: true },
     magnifier: defaultMagnifier(),
     zoomDefaults: { scale: 1.8, enter: presetTransition('smooth'), exit: presetTransition('smooth') },
