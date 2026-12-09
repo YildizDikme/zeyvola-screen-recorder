@@ -530,4 +530,5 @@ export const EN: Record<string, string> = {
   "Bu ekranın masaüstündeki yeri bilinmiyor (Wayland, birden çok ekran); bölge seçilemez. Ekranın tamamını kaydedin.": "Where this screen sits on the desktop is unknown (Wayland, several screens), so no region can be picked. Record the whole screen.",
   "Kaynak bulunamadı. Listeyi yenileyin.": "No sources found. Refresh the list.",
   "Linux’ta bilgisayarın kendi sesi bu sürümde kaydedilemiyor. Mikrofon, kamera ve ekran kaydı normal çalışır.": "On Linux, this version cannot record the computer’s own audio. Microphone, camera and screen recording work normally.",
+  "Video eklendi ama sesi eklenmedi: Linux'ta MP4 ve MOV videoların sesi (çoğunlukla AAC) bu sürümde açılamıyor. Sesiyle eklemek için videoyu WebM olarak kaydedip ekleyin.": "Video added without its sound: on Linux this version cannot open the sound of MP4 and MOV videos (usually AAC). To add it with sound, save the video as WebM and add that.",
 };

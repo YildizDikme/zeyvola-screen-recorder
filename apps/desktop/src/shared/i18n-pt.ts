@@ -513,6 +513,7 @@ export const PT: Record<string, string> = {
   "Bu ekranın masaüstündeki yeri bilinmiyor (Wayland, birden çok ekran); bölge seçilemez. Ekranın tamamını kaydedin.": "A posição desta tela na área de trabalho é desconhecida (Wayland, várias telas), então não é possível escolher uma região. Grave a tela inteira.",
   "Kaynak bulunamadı. Listeyi yenileyin.": "Nenhuma fonte encontrada. Atualize a lista.",
   "Linux’ta bilgisayarın kendi sesi bu sürümde kaydedilemiyor. Mikrofon, kamera ve ekran kaydı normal çalışır.": "No Linux, esta versão não consegue gravar o áudio do próprio computador. Microfone, câmera e gravação de tela funcionam normalmente.",
+  "Video eklendi ama sesi eklenmedi: Linux'ta MP4 ve MOV videoların sesi (çoğunlukla AAC) bu sürümde açılamıyor. Sesiyle eklemek için videoyu WebM olarak kaydedip ekleyin.": "Vídeo adicionado sem o som: no Linux, esta versão não consegue abrir o som de vídeos MP4 e MOV (geralmente AAC). Para adicioná-lo com som, salve o vídeo como WebM e adicione esse arquivo.",
   "Uygulama beklenmedik şekilde kapanırsa ya da bir kayıt yarıda kalırsa nedeni bu bilgisayardaki bir günlük dosyasına yazılır. Dosya hiçbir yere gönderilmez; bir sorun bildirirken ekleyebilirsiniz.": "Se o aplicativo fechar inesperadamente ou uma gravação parar no meio, o motivo é registrado em um arquivo de log neste computador. O arquivo nunca é enviado a lugar nenhum; você pode anexá-lo ao relatar um problema.",
   "Günlük klasörünü aç": "Abrir pasta de logs",
   "Günlük klasörü açılamadı: {msg}": "Não foi possível abrir a pasta de logs: {msg}",
