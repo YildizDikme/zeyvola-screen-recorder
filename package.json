@@ -24,6 +24,7 @@
     "docshots": "node apps/desktop/scripts/run-suite.mjs docs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node tools/check-boundaries.mjs && vitest run",
+    "coverage": "vitest run --coverage",
     "licenses": "node tools/license-inventory.mjs",
     "package": "node apps/desktop/scripts/package.mjs",
     "codec-audit": "node tools/codec-audit.mjs",
@@ -34,6 +35,7 @@
   },
   "devDependencies": {
     "@types/node": "26.6.5",
+    "@vitest/coverage-v8": "5.0.5",
     "typescript": "7.0.2",
     "vitest": "5.0.5"
   }
