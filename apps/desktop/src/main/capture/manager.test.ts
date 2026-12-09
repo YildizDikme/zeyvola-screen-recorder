@@ -87,6 +87,7 @@ describe('CaptureManager: a recording from start to finish', () => {
 
     const r = await t.m.stop();
     expect(r).not.toBeNull();
+    expect(r!.notice).toBeUndefined();
     expect(t.phases).toEqual(['preparing', 'countdown', 'recording', 'finishing', 'idle']);
     expect(t.finished).toEqual([r]);
     const project = await t.store.read(r!.projectId);
@@ -260,6 +261,8 @@ describe('CaptureManager: failures', () => {
     const s = await phase(t.m, 'idle');
     expect(s.message).toBe('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.');
     expect(t.finished).toHaveLength(1);
+    // The editor opens with the saved recording and says why it stopped.
+    expect(t.finished[0]!.notice).toBe('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.');
   });
 
   it('low disk space stops the recording safely and keeps it', async () => {
@@ -270,6 +273,7 @@ describe('CaptureManager: failures', () => {
     // The reason is still there after the recording is saved, not only while it closes.
     expect(s.message).toBe('Disk alanı azaldı; kayıt güvenli şekilde durduruldu.');
     expect(t.finished).toHaveLength(1);
+    expect(t.finished[0]!.notice).toBe('Disk alanı azaldı; kayıt güvenli şekilde durduruldu.');
   });
 });
 

@@ -243,7 +243,7 @@ export class CaptureManager extends EventEmitter {
       };
       if (!recording.sources.screen) throw new Error(tm("Ekran kaydı oluşmadı."));
       await this.deps.store.appendRecording(session.projectId, recording);
-      const result = { projectId: session.projectId, recordingId: session.recordingId };
+      const result: CaptureResult = { projectId: session.projectId, recordingId: session.recordingId, ...(this.notice ? { notice: this.notice } : {}) };
       this.emit('finished', result);
       return result;
     } catch (e) {
