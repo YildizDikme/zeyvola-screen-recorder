@@ -21,7 +21,7 @@ import { importVideo } from './screens/editor/import-media';
 import { warmUpCamera } from './capture-devices';
 import type { PickedFile } from '@zeyvola/protocol';
 import type { EditorStore } from './state/editor-store';
-import { addPrivacy as addPrivacyCmd, conflictsFor, parseProject, removeSegment, sequenceDuration, setActiveVariant, timelineToSource, trimSegment, layoutSegments, type TrackItem } from '@zeyvola/project-model';
+import { addPrivacy as addPrivacyCmd, conflictsFor, parseProject, removeSegment, sequenceDuration, setActiveVariant, sourceToTimeline, timelineToSource, trimSegment, layoutSegments, type TrackItem } from '@zeyvola/project-model';
 
 
 function syntheticScreen(secret: string, w = 1280, h = 800): HTMLCanvasElement {
@@ -887,6 +887,67 @@ async function timelineInteractions(store: EditorStore, checks: Check[]): Promis
     await frame();
   }
   checks.push({ name: 'Zaman çizelgesi: oynatma imleci tutup sürükleyince hareket ediyor', ok: !!knob && store.getState().playhead > before });
+
+  // 4b) A block whose start is under the playhead still takes the click there: the press goes
+  //     where a person's click would land (elementFromPoint), not straight to the block. Its start
+  //     selects it, its resize edge resizes it, and empty space under the line still grabs the line.
+  const sorted = [...store.project.zooms].sort((a, b) => a.start - b.start);
+  const zi = sorted.length > 1 ? 1 : 0;
+  const zItem = sorted[zi];
+  const zEl = document.querySelectorAll('.tl-item.tl-zoom')[zi];
+  let underLine = '';
+  let selectsAtStart = false;
+  let resizesAtStart = false;
+  let lineStill = false;
+  let lineGrabbed = false;
+  const parkAt = zItem ? sourceToTimeline(store.project, zItem.recordingId, zItem.start) : null;
+  if (zItem && zEl && parkAt !== null) {
+    store.select(null);
+    store.setPlayhead(parkAt);
+    await frame();
+    const r = zEl.getBoundingClientRect();
+    const px = r.left + 2;
+    const py = r.top + r.height / 2;
+    const hit = document.elementFromPoint(px, py);
+    underLine = hit ? `${hit.className} · ${getComputedStyle(hit).cursor}` : 'hiçbir şey';
+    if (hit) { fire(hit, 'pointerdown', px, py); fire(window, 'pointerup', px, py); }
+    await frame();
+    selectsAtStart = store.getState().selection?.kind === 'zoom' && store.getState().selection?.id === zItem.id;
+    lineStill = store.getState().playhead === parkAt;
+    const edge = document.elementFromPoint(px, py);
+    if (edge && getComputedStyle(edge).cursor === 'ew-resize') {
+      fire(edge, 'pointerdown', px, py);
+      fire(window, 'pointermove', px + 6, py);
+      fire(window, 'pointermove', px + 24, py);
+      fire(window, 'pointerup', px + 24, py);
+      await frame();
+      const after = store.project.zooms.find((z) => z.id === zItem.id);
+      resizesAtStart = !!after && after.start > zItem.start && after.end === zItem.end;
+      store.undo();
+      await frame();
+    }
+    // Empty row space under the line: the line is still grabbed and dragged from there.
+    const bodies = [...document.querySelectorAll('.tl-row-body')];
+    const lineX = document.querySelector('.tl-playhead')!.getBoundingClientRect().left;
+    const emptyY = bodies.map((b) => { const br = b.getBoundingClientRect(); return br.top + br.height / 2; })
+      .find((y) => document.elementFromPoint(lineX, y)?.classList.contains('tl-playhead-hit'));
+    if (emptyY !== undefined) {
+      const grip = document.elementFromPoint(lineX, emptyY)!;
+      const from = store.getState().playhead;
+      fire(grip, 'pointerdown', lineX, emptyY);
+      fire(window, 'pointermove', lineX + 80, emptyY);
+      fire(window, 'pointerup', lineX + 80, emptyY);
+      await frame();
+      lineGrabbed = store.getState().playhead > from;
+    }
+    store.select(null);
+  }
+  checks.push({
+    name: 'Zaman çizelgesi: oynatma imleci bir bloğun başındayken o başa tıklamak bloğu seçer, kenarı boyutlandırır',
+    ok: !!zItem && selectsAtStart && resizesAtStart && lineStill,
+    detail: `imlecin altındaki öğe: ${underLine}`,
+  });
+  checks.push({ name: 'Zaman çizelgesi: boş satırda oynatma imleci hâlâ tutulup sürüklenir', ok: lineGrabbed });
 
   // 5) Cut mode: the button only arms the tool; a click on the tracks cuts there.
   const segsBefore = store.project.sequence.segments.length;

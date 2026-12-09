@@ -347,10 +347,11 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 .tl-row-label { position: sticky; left: 0; z-index: 4; width: 128px; flex: none; display: flex; align-items: center; gap: 7px; padding-left: 12px; font-size: var(--fs-12); color: var(--text-2); background: var(--bg-app); border-right: 1px solid var(--line-soft); }
 .tl-row-label svg { color: var(--text-3); }
 .tl-row-body { position: relative; flex: 1; }
-.tl-item, .tl-seg { position: absolute; display: flex; align-items: center; border-radius: 6px; cursor: grab; overflow: hidden; }
+.tl-item, .tl-seg { position: absolute; display: flex; align-items: center; border-radius: 6px; cursor: grab; overflow: hidden; z-index: 2; }
 .tl-item { border: 1px solid transparent; }
 .tl-item .tl-label, .tl-seg .tl-label { flex: 1; display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: var(--fs-11); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
-.tl-grip { width: 7px; align-self: stretch; cursor: ew-resize; flex: none; }
+/* Resize edges inside the block; on short blocks they shrink so its middle can still be grabbed to move it. */
+.tl-grip { width: clamp(3px, 22%, 8px); align-self: stretch; cursor: ew-resize; flex: none; }
 .tl-grip:hover { background: rgba(255,255,255,0.18); }
 .tl-zoom { background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.28), rgba(var(--accent-rgb), 0.55) var(--ramp-in), rgba(var(--accent-rgb), 0.55) calc(100% - var(--ramp-out)), rgba(var(--accent-rgb), 0.28)); color: #fff1dc; border-color: rgba(var(--accent-rgb), 0.45); }
 .tl-zoom.is-auto { border-style: dashed; }
@@ -369,8 +370,9 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 }
 .tl-cutline { position: absolute; top: 34px; bottom: 0; width: 0; border-left: 1.5px dashed #ffffff; z-index: 8; pointer-events: none; box-shadow: 0 0 0 0.5px rgba(0,0,0,0.5); }
 .tl-cutline-label { position: absolute; top: -2px; left: 6px; background: #ffffff; color: var(--bg-app); font-size: var(--fs-11); padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
-.tl-playhead-hit { position: absolute; top: 0; bottom: 0; left: -5px; width: 11px; pointer-events: auto; cursor: ew-resize; }
-.tl-playhead-hit:hover + .tl-playhead-knob, .tl-playhead-knob:hover { transform: scale(1.15); }
+/* Grabs the playhead line on empty row space only: blocks and clips (z-index 2) lie above it. */
+.tl-playhead-hit { position: absolute; top: 0; bottom: 0; width: 11px; margin-left: -5px; z-index: 1; cursor: ew-resize; }
+.tl-content:has(.tl-playhead-hit:hover) .tl-playhead-knob, .tl-playhead-knob:hover { transform: scale(1.15); }
 .toast {
   position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 40; max-width: 560px;
   display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-radius: var(--r-md);

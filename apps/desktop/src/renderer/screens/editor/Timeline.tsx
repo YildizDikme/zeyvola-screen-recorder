@@ -58,6 +58,17 @@ function PlayheadLine({ store, children }: { store: EditorStore; children: React
   return <div className="tl-playhead" style={{ left: LABEL_W + (playhead / TICKS_PER_SECOND) * pps }}>{children}</div>;
 }
 
+/**
+ * The strip along the playhead line that grabs it. It lies under the items and clips (CSS
+ * z-index), so a block starting or ending where the playhead stands can still be clicked,
+ * moved and resized there; the line itself, drawn above everything, takes no clicks.
+ */
+function PlayheadHit({ store, onPointerDown }: { store: EditorStore; onPointerDown: (e: RPointerEvent) => void }) {
+  const playhead = useEditor(store, (s) => s.playhead);
+  const pps = useEditor(store, (s) => s.pxPerSecond);
+  return <span className="tl-playhead-hit" style={{ left: LABEL_W + (playhead / TICKS_PER_SECOND) * pps }} title={t("Oynatma imlecini sürükleyin")} onPointerDown={onPointerDown} />;
+}
+
 /** Playhead time in the ruler's corner. */
 function RulerTime({ store }: { store: EditorStore }) {
   const playhead = useEditor(store, (s) => s.playhead);
@@ -539,12 +550,12 @@ export function Timeline({ store, player }: { store: EditorStore; player: Player
             </div>
           )}
           {cutting && cutAt !== null && (
+          <PlayheadHit store={store} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
             <div className="tl-cutline" style={{ left: LABEL_W + x(cutAt) }}>
               <span className="tl-cutline-label mono">{formatTimecode(cutAt, project.sequence.fps)}</span>
             </div>
           )}
           <PlayheadLine store={store}>
-            <span className="tl-playhead-hit" title={t("Oynatma imlecini sürükleyin")} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
             <span className="tl-playhead-knob" title={t("Oynatma imlecini sürükleyin")} onPointerDown={(e) => press(e, { kind: 'playhead', mode: 'move', start0: 0, end0: 0 })} />
           </PlayheadLine>
         </div>
