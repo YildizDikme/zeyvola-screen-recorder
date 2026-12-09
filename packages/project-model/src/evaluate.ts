@@ -6,10 +6,24 @@ import { clamp01, fitAspect, lerp, lerpRect, logLerp, type Rect, type Vec2 } fro
 import { layoutSegments, timelineToSource, type SegmentPlacement } from './mapping';
 import type {
   Background, CameraLayout, CameraLayoutItem, FrameStyle, Hex, ID, MediaSource, PrivacyEffect, PrivacyItem,
-  Project, Recording, Variant, ZoomItem,
+  Project, Recording, SourceKind, Variant, ZoomItem,
 } from './types';
 
 // ─── Render plan ────────────────────────────────────────────────────────────
+
+/**
+ * Where in its file a source is at recording time `s`. Before the file's first frame (a camera
+ * that started a little after the screen) and over the black frames a warming-up camera writes
+ * first (MediaSource.darkLead), the first lit frame is held: `held` is then true, and the bubble
+ * shows a picture from the recording's first frame instead of black.
+ */
+export function sourceMediaTime(rec: Recording, kind: SourceKind, s: Ticks): { time: Ticks; held: boolean } {
+  const src = rec.sources[kind];
+  if (!src) return { time: 0, held: true };
+  const raw = s - src.startOffset - (rec.syncOffsets[kind] ?? 0);
+  const first = Math.max(0, src.darkLead ?? 0);
+  return raw < first ? { time: first, held: true } : { time: raw, held: false };
+}
 
 export interface ScreenLayer {
   mediaTime: Ticks;
@@ -651,7 +665,7 @@ export function evaluate(project: Project, t: Ticks, opts: EvaluateOptions = {})
       const scale = screenSrc ? cameraZoomScale(project, zooms, s, zoomStrength) : 1;
       const rect = shrinkCameraRect({ x: c.position.x * width - w / 2, y: c.position.y * height - h / 2, w, h }, scale, width, height);
       plan.camera = {
-        mediaTime: s - camSrc.startOffset - (rec.syncOffsets.camera ?? 0),
+        mediaTime: sourceMediaTime(rec, 'camera', s).time,
         rect,
         center: { x: c.position.x, y: c.position.y },
         radius: c.radius * Math.min(rect.w, rect.h),

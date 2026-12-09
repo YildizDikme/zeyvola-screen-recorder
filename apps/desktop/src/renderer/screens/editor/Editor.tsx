@@ -7,6 +7,7 @@ import type { OpenedProject } from '@zeyvola/protocol';
 import { formatTimecode, frameDuration, secondsToTicks } from '@zeyvola/timing';
 import { api } from '../../api';
 import { renderStill } from '../../export/exporter';
+import { measureCameraLeads } from '../../playback/dark-lead';
 import { Player } from '../../playback/player';
 import { EditorStore, useEditor, type Tool } from '../../state/editor-store';
 import { Button, EditableText, IconButton, Kbd, Segmented } from '../../ui/controls';
@@ -59,7 +60,11 @@ export function Editor({ opened, onBack, notice: initialNotice, onNoticeShown }:
   const closing = useRef<{ player: Player; timer: ReturnType<typeof setTimeout> } | null>(null);
   useEffect(() => {
     if (closing.current?.player === player) { clearTimeout(closing.current.timer); closing.current = null; }
+    const opening = new AbortController();
     void (async () => {
+      // A camera opened right before the recording writes a few black frames first: find them
+      // once, so the bubble shows its first lit frame from the start (before the thumbnail).
+      const leads = measureCameraLeads(store, opening.signal);
       // Older projects may contain stacked items; repair them once (undoable).
       if (resolveOverlaps(store.project) !== store.project) {
         store.apply(resolveOverlaps);
@@ -77,9 +82,11 @@ export function Editor({ opened, onBack, notice: initialNotice, onNoticeShown }:
           store.notify(t("Ekran görüntüsü kayıtta basık geldi; ekranın gerçek oranıyla gösteriliyor. Bir yönde ayrıntı biraz az olabilir."), 12_000);
         }
       }
+      await leads;
       await saveThumbnail(store);
     })();
     return () => {
+      opening.abort();
       void store.flush();
       closing.current = { player, timer: setTimeout(() => player.dispose(), 0) };
     };

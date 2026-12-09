@@ -33,6 +33,12 @@ export interface MediaSource {
   /** When this source's first sample occurs, relative to recording start. */
   startOffset: Ticks;
   duration: Ticks;
+  /**
+   * Length of the black frames at the start of the file: a camera opened right before the
+   * recording (no countdown) writes a few while it warms up. Measured once by the editor; the
+   * first lit frame is shown in their place (sourceMediaTime). Absent: not measured yet.
+   */
+  darkLead?: Ticks;
 }
 
 /** 'import': a video added from the computer rather than recorded in the app. */
