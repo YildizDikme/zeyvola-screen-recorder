@@ -38,6 +38,8 @@ jobs:
       # No graphics card here: the app's test runs may use Chromium's software WebGL (SwiftShader).
       # Read by main.ts in test runs only (--smoke); the app itself never turns it on.
       ZEYVOLA_TEST_SOFTWARE_GL: '1'
+      # Software WebGL on a two-core runner is slow: the app's own test time limit (main.ts), as on Windows.
+      ZEYVOLA_TEST_TIMEOUT_MIN: '20'
     steps:
       - uses: actions/checkout@v4
         with:

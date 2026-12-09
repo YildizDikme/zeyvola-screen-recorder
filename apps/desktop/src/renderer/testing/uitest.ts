@@ -783,8 +783,9 @@ async function recordScreen(shots: string[]): Promise<RealCapture> {
   const expect = (cond: unknown, message: string): void => { if (!cond) throw new Error(message); };
   const backends = await api.backends();
   const web = backends.find((b) => b.id === 'web');
-  const display = (await api.sources()).find((s) => s.kind === 'display');
-  expect(display, 'kaydedilecek ekran listede yok');
+  const listed = await api.sources();
+  const display = listed.find((s) => s.kind === 'display');
+  expect(display, `kaydedilecek ekran listede yok (liste: ${listed.map((s) => `${s.kind} ${s.id}`).join(', ') || 'boş'})`);
   const devices = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).map((d) => d.kind);
   await api.startCapture({
     projectName: 'Gerçek kayıt', target: { kind: 'display', sourceId: display!.id, displayId: display!.displayId, label: display!.name },
