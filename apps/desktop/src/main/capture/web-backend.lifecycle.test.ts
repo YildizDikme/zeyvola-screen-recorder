@@ -285,8 +285,8 @@ describe('web capture with the capture manager: what the user ends up with', () 
       backends: { web: t.backend, native: unavailableNative() as unknown as NativeMacBackend },
       sleep: async () => undefined, diskFree: async () => 100 * 1024 ** 3,
     });
-    const finished: { projectId: string; recordingId: string }[] = [];
-    m.on('finished', (r: { projectId: string; recordingId: string }) => finished.push(r));
+    const finished: { projectId: string; recordingId: string; notice?: string }[] = [];
+    m.on('finished', (r: { projectId: string; recordingId: string; notice?: string }) => finished.push(r));
     const idle = () => vi.waitFor(() => expect(['idle', 'error']).toContain(m.state.phase), { timeout: 3000 });
     return { ...t, m, store, finished, idle };
   }
@@ -312,8 +312,10 @@ describe('web capture with the capture manager: what the user ends up with', () 
     await t.page().sendChunk();
     await t.page().closeAll();
     await t.idle();
-    expect(t.m.state).toMatchObject({ phase: 'idle', message: 'Ekran kaydı durdu (ekran ayrılmış ya da paylaşım kapatılmış olabilir); o ana kadar kaydedilenler saklanıyor.' });
+    // The reason travels with the saved recording (the editor shows it), not in the idle state.
+    expect(t.m.state).toMatchObject({ phase: 'idle', message: undefined });
     expect(t.finished).toHaveLength(1);
+    expect(t.finished[0]!.notice).toBe('Ekran kaydı durdu (ekran ayrılmış ya da paylaşım kapatılmış olabilir); o ana kadar kaydedilenler saklanıyor.');
   });
 
   it('cancelling while the capture window is still loading leaves no window open', async () => {

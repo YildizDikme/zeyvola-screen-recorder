@@ -172,7 +172,14 @@ export class NativeMacBackend extends EventEmitter implements CaptureBackend {
     this.prepared = false;
     this.recording = false;
     if (!client) return;
+    // Returns once the helper is gone: the app removes the recording folder next, and the helper's
+    // writers and capture streams can still touch their files for a moment after "cancel".
+    const gone = new Promise<void>((resolve) => {
+      if (!client.running) resolve();
+      else client.once('exit', () => resolve());
+    });
     client.send({ cmd: 'cancel' });
     client.close(1500);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 3000))]);
   }
 }

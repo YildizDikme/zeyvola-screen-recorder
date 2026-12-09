@@ -1,6 +1,6 @@
 // NativeMacBackend around a stand-in helper (__fixtures__/fake-helper.mjs, same line protocol):
 // what reaches the capture manager when the helper is refused, dies, is interrupted or cancelled.
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -111,6 +111,17 @@ describe('native macOS backend with a stand-in helper', () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(events.map((e) => e.name)).not.toContain('crashed');
     await expect(b.stop()).rejects.toThrow('beklenmedik şekilde kapandı');
+  });
+
+  // Usage test, 2026-12-10: the files of a cancelled recording stayed on disk. The app now removes
+  // the folder after a cancel; that is only safe once the helper has stopped writing to it.
+  it('cancel returns only when the helper is gone, so the folder can be removed after it', async () => {
+    const { b } = started('slow-cancel');
+    const args = argsIn();
+    await b.start(args);
+    await b.cancel();
+    expect(existsSync(join(args.outDir, 'screen.mp4'))).toBe(true);
+    expect(readFileSync(join(args.outDir, 'screen.mp4'), 'utf8')).toBe('last frames');
   });
 });
 

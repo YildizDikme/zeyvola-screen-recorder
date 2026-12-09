@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { NativeMacBackend } from './native-macos';
 import { RecorderCrash } from './types';
 import { WebCaptureBackend } from './web-backend';
 import { deferred, FakeBackend, unavailableNative, writeCrashedSession } from './__fixtures__/fake-backend';
+import { webmStream } from './__fixtures__/webm';
 
 vi.mock('electron', () => {
   const display = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1 };
@@ -195,13 +196,14 @@ describe('CaptureManager: failures', () => {
     expect(t.m.state.phase).toBe('error');
   });
 
-  it('a recording without a screen file is an error, not an empty recording', async () => {
+  it('a recording of some length without a screen file is an error, not an empty recording; its folder is kept', async () => {
     const t = await setup();
     await t.m.start(config());
     t.web.stopImpl = async (args) => ({ ...(await import('./__fixtures__/fake-backend')).cleanResult(args), sources: {} });
     expect(await t.m.stop()).toBeNull();
     expect(t.m.state).toMatchObject({ phase: 'error', message: 'Ekran kaydı oluşmadı.' });
     expect(t.finished).toEqual([]);
+    expect(existsSync(t.web.args!.outDir)).toBe(true);
   });
 
   it('the recorder dying while recording: the recording is rebuilt from its files and saved', async () => {
@@ -259,7 +261,7 @@ describe('CaptureManager: failures', () => {
     await t.m.start(config());
     t.web.emit('interrupted', new Error('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.'));
     const s = await phase(t.m, 'idle');
-    expect(s.message).toBe('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.');
+    expect(s.message).toBeUndefined();
     expect(t.finished).toHaveLength(1);
     // The editor opens with the saved recording and says why it stopped.
     expect(t.finished[0]!.notice).toBe('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.');
@@ -270,8 +272,9 @@ describe('CaptureManager: failures', () => {
     await t.m.start(config());
     await (t.m as unknown as { tick(): Promise<void> }).tick();
     const s = await phase(t.m, 'idle');
-    // The reason is still there after the recording is saved, not only while it closes.
-    expect(s.message).toBe('Disk alanı azaldı; kayıt güvenli şekilde durduruldu.');
+    // The reason is still there after the recording is saved, not only while it closes: with the
+    // saved recording, which the editor opens with (not in the idle state, shown on the home screen).
+    expect(s.message).toBeUndefined();
     expect(t.finished).toHaveLength(1);
     expect(t.finished[0]!.notice).toBe('Disk alanı azaldı; kayıt güvenli şekilde durduruldu.');
   });
@@ -361,6 +364,143 @@ describe('CaptureManager: a cancel while the recording is being saved', () => {
     expect(r).not.toBeNull();
     expect(t.web.count('cancel')).toBe(0);
     expect(Object.keys((await t.store.read(r!.projectId)).recordings)).toEqual([r!.recordingId]);
+  });
+});
+
+// Usage test, 2026-12-10 (macOS, native recorder): a recording cancelled with × left its camera,
+// microphone and screen files on disk and an empty project in the list. A recording finished about
+// 0.2 s after it began showed a raw English helper message and left an empty project too.
+describe('CaptureManager: a session that keeps nothing leaves nothing behind', () => {
+  /** What the native recorder has written into the recording folder by then. */
+  const leaveFiles = async (args: { outDir: string }) => {
+    mkdirSync(args.outDir, { recursive: true });
+    for (const f of ['camera.mp4', 'mic.m4a', 'screen.mp4', 'cursor.jsonl', 'session.jsonl']) writeFileSync(join(args.outDir, f), 'x');
+  };
+  const projectFolders = (t: { store: ProjectStore }) => readdirSync(t.store.root);
+
+  it('a cancelled recording: its files and the project made for it are removed', async () => {
+    const t = await setup();
+    t.web.startImpl = leaveFiles;
+    await t.m.start(config({ projectName: 'İptal' }));
+    const dir = t.web.args!.outDir;
+    expect(existsSync(join(dir, 'camera.mp4'))).toBe(true);
+    await t.m.cancel();
+    expect(existsSync(dir)).toBe(false);
+    expect(await t.store.list()).toEqual([]);
+    expect(projectFolders(t)).toEqual([]);
+    expect(t.m.state).toMatchObject({ phase: 'idle', message: undefined });
+  });
+
+  it('a cancelled recording into an existing project: only its own folder goes; the project and its recordings stay', async () => {
+    const t = await setup();
+    await t.m.start(config({ projectName: 'Var olan' }));
+    const kept = (await t.m.stop())!;
+    t.web.startImpl = leaveFiles;
+    await t.m.start(config({ projectId: kept.projectId }));
+    const dir = t.web.args!.outDir;
+    await t.m.cancel();
+    expect(existsSync(dir)).toBe(false);
+    expect(Object.keys((await t.store.read(kept.projectId)).recordings)).toEqual([kept.recordingId]);
+    expect(existsSync(join(t.store.dirOf(kept.projectId), 'media', kept.recordingId))).toBe(true);
+  });
+
+  it('an existing project that is still empty is not removed when its recording is cancelled', async () => {
+    const t = await setup();
+    const { id } = await t.store.create('Boş ama benim');
+    await t.m.start(config({ projectId: id }));
+    await t.m.cancel();
+    expect((await t.store.list()).map((p) => p.id)).toEqual([id]);
+  });
+
+  it('a cancel while the project is still being made leaves no project', async () => {
+    const t = await setup();
+    const started = t.m.start(config({ projectName: 'Yarım' }));
+    await t.m.cancel();
+    await started;
+    expect(await t.store.list()).toEqual([]);
+    expect(projectFolders(t)).toEqual([]);
+  });
+
+  it('a start that fails (camera busy) leaves no project behind', async () => {
+    const t = await setup();
+    t.web.prepareImpl = async () => { throw new Error('Kamera veya mikrofon başka bir uygulama tarafından kullanılıyor.'); };
+    await expect(t.m.start(config({ projectName: 'Başlamayan' }))).rejects.toThrow('kullanılıyor');
+    expect(t.m.state.phase).toBe('error');
+    expect(await t.store.list()).toEqual([]);
+  });
+
+  it('Finish before the recording began: nothing is kept, no project, and a plain notice says so', async () => {
+    const gate = deferred();
+    const t = await setup({ sleep: () => gate.promise });
+    const started = t.m.start(config({ countdown: 3, projectName: 'Geri sayımda bitti' }));
+    await phase(t.m, 'countdown');
+    expect(await t.m.stop()).toBeNull();
+    gate.resolve();
+    await started;
+    expect(t.m.state).toMatchObject({ phase: 'idle', message: 'Kayıt başlamadan durduruldu; kaydedilmedi.' });
+    expect(await t.store.list()).toEqual([]);
+    t.m.resetError(); // the notice's "Kapat"
+    expect(t.m.state.message).toBeUndefined();
+  });
+
+  it('Finish a moment after the recording began, before the screen had a frame: "too short", not an error; nothing left', async () => {
+    const t = await setup();
+    t.web.startImpl = leaveFiles;
+    t.web.stopImpl = async (args) => ({ ...(await import('./__fixtures__/fake-backend')).cleanResult(args, 150), sources: {} });
+    await t.m.start(config({ projectName: 'Çok kısa' }));
+    const dir = t.web.args!.outDir;
+    expect(await t.m.stop()).toBeNull();
+    expect(t.m.state).toMatchObject({ phase: 'idle', message: 'Kayıt çok kısaydı; kaydedilmedi.' });
+    expect(t.finished).toEqual([]);
+    expect(existsSync(dir)).toBe(false);
+    expect(await t.store.list()).toEqual([]);
+    // The next recording starts without the old notice.
+    t.web.stopImpl = async (args) => (await import('./__fixtures__/fake-backend')).cleanResult(args);
+    await t.m.start(config());
+    expect(t.m.state.message).toBeUndefined();
+  });
+});
+
+// Usage test, 2026-12-10: after the app was killed mid-recording, the next start must find the
+// recording, add it to its project and say so; one that cannot be rebuilt must be reported too
+// (it used to be set aside without a word).
+describe('CaptureManager: recordings left behind by an app that was killed', () => {
+  async function leftBehind(t: { store: ProjectStore }, screen: number[] | string) {
+    const { id } = await t.store.create('Yarıda kalan');
+    const recordingId = 'rec_0123456789abcdef';
+    const outDir = await t.store.mediaDir(id, recordingId);
+    const bounds = { x: 0, y: 0, w: 1920, h: 1080 };
+    writeCrashedSession({ config: config(), outDir, recordingId, targetBounds: bounds, displayBounds: bounds, scaleFactor: 1 }, 'web');
+    writeFileSync(join(outDir, 'screen.webm'), typeof screen === 'string' ? screen : Buffer.from(screen));
+    return { id, recordingId };
+  }
+
+  it('one that can be rebuilt is added to its project, and the notice says how much came back', async () => {
+    const t = await setup();
+    const { id, recordingId } = await leftBehind(t, webmStream([{ at: 0, blocks: [0, 1000] }, { at: 2000, blocks: [0, 1000] }]));
+    await t.m.recoverAbandoned();
+    expect(Object.keys((await t.store.read(id)).recordings)).toEqual([recordingId]);
+    const [n] = t.m.recoveryNotices();
+    expect(n).toMatchObject({ projectId: id, recordingId });
+    expect(n!.message).toMatch(/kurtarıldı ve “Yarıda kalan” projesine eklendi/);
+  });
+
+  it('one with nothing playable is reported as not recovered (once), and its files are left where they are', async () => {
+    const t = await setup();
+    const { id, recordingId } = await leftBehind(t, 'bozuk');
+    await t.m.recoverAbandoned();
+    expect((await t.store.read(id)).recordings).toEqual({});
+    const notices = t.m.recoveryNotices();
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatchObject({ projectId: id, recordingId, recoveredMs: 0 });
+    expect(notices[0]!.message).toBe('Yarıda kalan bir kayıt kurtarılamadı: içinde oynatılabilir ekran görüntüsü yok. Dosyaları “Yarıda kalan” projesinin klasöründe duruyor.');
+    expect(existsSync(join(t.store.dirOf(id), 'media', recordingId, 'screen.webm'))).toBe(true);
+    // The next start does not report it again.
+    const next = await setup();
+    const again = new CaptureManager({ ...(next.m as unknown as { deps: ConstructorParameters<typeof CaptureManager>[0] }).deps, store: t.store });
+    managers.push(again);
+    await again.recoverAbandoned();
+    expect(again.recoveryNotices()).toEqual([]);
   });
 });
 

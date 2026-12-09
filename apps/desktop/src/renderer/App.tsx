@@ -86,12 +86,20 @@ export function App() {
       {recoveries.map((r) => (
         <div key={r.recordingId} className="banner is-info" role="status"><Icon name="info" size={15} />{r.message}
           <span className="banner-actions">
-            <button className="link" onClick={() => void open(r.projectId)}>{t("Projeyi aç")}</button>
+            {/* Nothing came back (recoveredMs 0): the files are what is left, so show them instead. */}
+            {r.recoveredMs > 0
+              ? <button className="link" onClick={() => void open(r.projectId)}>{t("Projeyi aç")}</button>
+              : <button className="link" onClick={() => void api.revealProject(r.projectId)}>{t("Klasörde göster")}</button>}
             <button className="link" onClick={() => void api.dismissRecovery(r.recordingId)}>{t("Kapat")}</button>
           </span></div>
       ))}
       {capture?.phase === 'error' && (
         <div className="banner is-error"><Icon name="warning" size={15} />{t("Kayıt hatası:")} {capture.message}
+          <button className="link" onClick={() => void api.dismissCaptureError()}>{t("Kapat")}</button></div>
+      )}
+      {/* A session that kept nothing (stopped before it began, too short) says so once. */}
+      {capture?.phase === 'idle' && capture.message && (
+        <div className="banner is-info" role="status"><Icon name="info" size={15} />{capture.message}
           <button className="link" onClick={() => void api.dismissCaptureError()}>{t("Kapat")}</button></div>
       )}
       <main className="shell-main">
