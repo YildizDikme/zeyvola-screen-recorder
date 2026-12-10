@@ -551,7 +551,16 @@ function registerIpc(): void {
       testWindow = win;
       await win.loadURL(testWindowUrl());
       win.moveTop();
-      await new Promise((r) => setTimeout(r, 500)); // painted, and in the system's window list
+      // Painted: the mark's colour is on screen (a machine without a graphics card can be slow to
+      // draw the page over the window's bare background). Up to 5 s, then the test reports what it saw.
+      const m = TEST_WINDOW.mark;
+      const spot = { x: Math.round((m.fx + m.fw / 2) * TEST_WINDOW.width), y: Math.round((m.fy + m.fh / 2) * TEST_WINDOW.height), width: 1, height: 1 };
+      for (let i = 0; i < 50; i++) {
+        const [b = -1, g = -1, r = -1] = (await win.webContents.capturePage(spot)).toBitmap(); // BGRA
+        if (Math.abs(r - m.color[0]) < 40 && Math.abs(g - m.color[1]) < 40 && Math.abs(b - m.color[2]) < 40) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      await new Promise((r) => setTimeout(r, 500)); // and in the system's window list
       return { sourceId: win.getMediaSourceId(), title: win.getTitle() };
     };
     const realCaptureOp = async (p: RealCaptureOp): Promise<unknown> => {

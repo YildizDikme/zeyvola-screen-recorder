@@ -751,16 +751,18 @@ async function recordTestWindow(shots: string[]): Promise<string> {
     expect(file, 'kayıtta ekran dosyası yok');
     shots.push(await invoke<string>('smoke:realRecording', { op: 'keep', projectId: opened.id, path: file!, as: `gercek-kayit-pencere.${file!.split('.').pop()}` }));
     // MediaRecorder's WebM has no index, so a seek may land elsewhere: the first moment that shows it.
+    // A frame without the mark is kept only until one with it turns up: on a slow machine the test
+    // window may still show its bare background in the first frames (its page not painted yet).
     const tried: string[] = [];
     let found: WindowFound | null = null;
     let size = '';
-    for (const at of [1.5, 1, 2, 2.5]) {
+    for (const at of [1.5, 1, 2, 2.5, 2.8]) {
       try {
         const g = await grabFrame(mediaUrl(opened.mediaBase, file!), at);
         const f = findTestWindow(g.px, TEST_WINDOW);
         size = `${g.px.width}×${g.px.height}`;
-        tried.push(`${at} sn: ${'reason' in f ? f.reason : `kaplama ${f.cover}`}`);
-        if (!('reason' in f)) { found = f; break; }
+        tried.push(`${at} sn: ${'reason' in f ? f.reason : `kaplama ${f.cover}${f.mark ? '' : ', işaret yok'}`}`);
+        if (!('reason' in f)) { found = f; if (f.mark) break; }
       } catch (e) {
         tried.push(`${at} sn: ${(e as Error).message}`);
       }
@@ -772,7 +774,7 @@ async function recordTestWindow(shots: string[]): Promise<string> {
     expect(f.cover > 0.8, `kayıt pencereden fazlasını gösteriyor; seçilen pencere değil, ekran kaydedilmiş: ${where}`);
     expect(Math.abs(f.aspect / (TEST_WINDOW.width / TEST_WINDOW.height) - 1) < 0.04, `pencerenin en/boy oranı ${f.aspect} (${TEST_WINDOW.width / TEST_WINDOW.height} olmalı): ${where}`);
     expect(f.fill > 0.9, `pencerenin içi başka şey gösteriyor: ${where}`);
-    expect(f.mark && Math.abs(f.mark.cx - (m.fx + m.fw / 2)) < 0.05 && Math.abs(f.mark.cy - (m.fy + m.fh / 2)) < 0.05, `turuncu işaret yerinde değil: ${where}`);
+    expect(f.mark && Math.abs(f.mark.cx - (m.fx + m.fw / 2)) < 0.05 && Math.abs(f.mark.cy - (m.fy + m.fh / 2)) < 0.05, `turuncu işaret yerinde değil: ${where} (${tried.join(' · ')})`);
     return where;
   } finally {
     await invoke('smoke:realRecording', { op: 'testWindow', open: false });
