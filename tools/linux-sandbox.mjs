@@ -14,7 +14,10 @@
 // installed .deb needs none of this: its chrome-sandbox is root-owned with mode 4755
 // (apps/desktop/scripts/package-deb.mjs).
 import { readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { posix } from 'node:path';
+
+// Linux-only paths: always POSIX, also when the unit tests run on Windows or macOS.
+const { join } = posix;
 
 /**
  * Pure decision from the facts (unit-tested):
