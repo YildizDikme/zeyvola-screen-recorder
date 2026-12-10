@@ -1,8 +1,8 @@
 # Lisans envanteri (otomatik)
 
-Üretildi: 2026-12-10T01:50:37.782Z · `node tools/license-inventory.mjs`
+Üretildi: 2026-12-10T01:50:50.827Z · `node tools/license-inventory.mjs`
 
-Toplam 85 paket · izinli 80 · koşullu 5 · engel 0 · belirsiz 0
+Toplam 84 paket · izinli 79 · koşullu 5 · engel 0 · belirsiz 0
 
 Bu tablo paket meta verisine dayanır. Dağıtıma girecek bileşenlerin lisansı, yayın öncesi kullanılan sürümün LICENSE dosyasından ayrıca doğrulanır.
 
@@ -59,7 +59,6 @@ Platform sütunu dolu olanlar yalnızca o sistemde kurulan derleme araçlarıdı
 | debug | 4.4.3 | MIT | var | dolaylı | izinli | — |
 | detect-libc | 2.1.2 | Apache-2.0 | var | dolaylı | izinli | — |
 | electron | 44.12.2 | MIT | var | geliştirme | izinli | — |
-| electron | 44.8.0 | MIT | var | geliştirme | izinli | — |
 | env-paths | 3.0.0 | MIT | var | dolaylı | izinli | — |
 | es-module-lexer | 2.3.2 | MIT | var | dolaylı | izinli | — |
 | esbuild | 0.28.2 | MIT | var | geliştirme | izinli | — |
