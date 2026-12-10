@@ -206,7 +206,7 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 .nr-card .segmented { width: 100%; }
 .nr-card .segmented button { flex: 1; justify-content: center; }
 .cam-preview { aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: var(--bg-stage); }
-.cam-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.cam-preview video { width: 100%; height: 100%; object-fit: cover; }
 .meter { height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
 .meter span { display: block; height: 100%; background: linear-gradient(90deg, var(--success), var(--accent) 70%, var(--record)); border-radius: 6px; transition: width 60ms linear; }
 .caps { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: var(--fs-12); color: var(--text-3); }
