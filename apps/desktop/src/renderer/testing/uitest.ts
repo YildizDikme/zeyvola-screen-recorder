@@ -164,7 +164,7 @@ export async function runUiTest(): Promise<unknown> {
     expect(await until(() => store.project.sequence.segments.length === before, 2000), 'geri al bölmeyi kaldırmadı');
   });
 
-  // Windows shows its own shortcut names: Ctrl, Alt, Shift — never the Mac's ⌘ ⌥ ⇧ (CLAUDE.md user
+  // Windows shows its own shortcut names: Ctrl, Alt, Shift — never the Mac's ⌘ ⌥ ⇧ (user
   // decision 2026-11-13). Every visible text, accessible name and tooltip of the editor is read.
   if (editing && window.zeyvola?.platform === 'win32') await step('Windows kısayolları: ⌘ ⌥ ⇧ görünmez, Ctrl yazılır; Ctrl+Z gerçekten geri alır', async () => {
     const labels = all('button, [role="radio"], [title], kbd, .kbd, .shortcut').flatMap((el) => [text(el), el.getAttribute('aria-label') ?? '', el.getAttribute('title') ?? '']).filter(Boolean);
