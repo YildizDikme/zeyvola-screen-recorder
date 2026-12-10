@@ -15,6 +15,10 @@
 // decisions on Microsoft's d3dcompiler_47.dll are in tools/windows-terms.json. The former
 // `--experimental-windows` flag is no longer needed and is ignored when given.
 //
+// Linux (`--platform linux`): Electron's own files with the codec-free libffmpeg.so and the app, no
+// helper of ours. scripts/package-deb.mjs turns this folder into a .deb (root-owned setuid
+// chrome-sandbox, desktop entry, icons, /usr/share/doc).
+//
 // Output: apps/desktop/out/<profile>/<platform>-<arch>/ (git-ignored), then tools/codec-audit.mjs
 // checks what really ended up in the package. Both profiles replace Electron's libffmpeg with
 // Electron's official build without proprietary codecs (no FFmpeg H.264 / AAC decoders).
@@ -42,13 +46,15 @@ const profile = arg('profile', 'mp4');
 const platform = arg('platform', 'darwin');
 const arch = arg('arch', process.arch);
 if (!['mp4', 'webm', 'webm-vp8'].includes(profile)) throw new Error('--profile mp4 | webm | webm-vp8');
-if (!['darwin', 'win32'].includes(platform)) throw new Error('--platform darwin | win32');
+if (!['darwin', 'win32', 'linux'].includes(platform)) throw new Error('--platform darwin | win32 | linux');
 if (!['arm64', 'x64'].includes(arch)) throw new Error('--arch arm64 | x64');
 // A macOS package needs macOS's own tools (ditto, PlistBuddy, codesign, lipo, swiftc). A Windows
 // package is made on macOS (helper cross-compiled with zig) or on Windows itself (GitHub
 // windows-latest: bsdtar from System32, zig from tools/.cache/zig or ZIG or PATH).
 if (platform === 'darwin' && process.platform !== 'darwin') throw new Error('macOS paketi yalnızca macOS üzerinde derlenir (ditto, codesign, PlistBuddy, lipo)');
 if (platform === 'win32' && !['darwin', 'win32'].includes(process.platform)) throw new Error('Windows paketi macOS ya da Windows üzerinde derlenir');
+// A Linux package needs only unzip (Linux) or ditto (macOS): no helper is built for it.
+if (platform === 'linux' && !['darwin', 'linux'].includes(process.platform)) throw new Error('Linux paketi Linux ya da macOS üzerinde derlenir');
 
 const pkg = JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'));
 /** The app's own copyright line (also in NOTICE and src/shared/brand.ts; brand.test.ts keeps them equal). */
@@ -149,6 +155,12 @@ if (platform === 'darwin') {
   // their AAC sound, which the codec-free libffmpeg cannot decode.
   shipHelper('input-macos', 'zeyvola-input');
   shipHelper('audio-macos', 'zeyvola-audio');
+} else if (platform === 'linux') {
+  // The executable's name is also the process name (ps, system monitors) and /usr/bin's link name.
+  renameSync(join(out, 'electron'), join(out, 'zeyvola'));
+  resources = join(out, 'resources');
+  ffmpegTarget = join(out, 'libffmpeg.so');
+  cpSync(join(work, 'libffmpeg.so'), ffmpegTarget);
 } else {
   renameSync(join(out, 'electron.exe'), join(out, 'Zeyvola.exe'));
   // Properties › Details of the executable: Zeyvola and its developer instead of Electron's details.
@@ -190,7 +202,9 @@ rmSync(join(resources, 'default_app.asar'), { force: true });
 // 3) The app: package.json + bundled output. Source maps stay out of the package.
 const app = join(resources, 'app');
 mkdirSync(app, { recursive: true });
-writeFileSync(join(app, 'package.json'), `${JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, description: pkg.description, main: pkg.main, private: true }, null, 2)}\n`);
+// Linux: desktopName names the desktop entry (package-deb.mjs), which Electron gives Wayland as the
+// window's app id, so the desktop shows Zeyvola's name and icon for its windows.
+writeFileSync(join(app, 'package.json'), `${JSON.stringify({ name: pkg.name, productName: pkg.productName, version: pkg.version, description: pkg.description, main: pkg.main, ...(platform === 'linux' ? { desktopName: 'zeyvola.desktop' } : {}), private: true }, null, 2)}\n`);
 cpSync(join(appDir, 'dist'), join(app, 'dist'), { recursive: true, filter: (src) => !src.endsWith('.map') });
 
 // 4) Notices for this platform's Electron (its LICENSE and Chromium notices differ per platform).
@@ -204,7 +218,7 @@ cpSync(join(app, 'dist', 'licenses'), join(resources, 'licenses'), { recursive: 
 if (platform === 'win32') cpSync(join(root, 'tools', 'notices-supplement', 'MICROSOFT-D3DCOMPILER-TERMS.txt'), join(resources, 'licenses', 'MICROSOFT-D3DCOMPILER-TERMS.txt'));
 writeFileSync(join(resources, 'licenses', 'FFMPEG-LGPL.md'), ffmpegNotice());
 cpSync(join(resources, 'licenses', 'FFMPEG-LGPL.md'), join(out, 'FFMPEG-LGPL.md'));
-writeFileSync(join(resources, 'licenses', 'DISTRIBUTION.json'), `${JSON.stringify({ app: pkg.version, profile, platform, arch, electron: ELECTRON_VERSION, ffmpeg: 'electron-official-without-proprietary-codecs', recorder: platform === 'darwin' && profile === 'mp4', mp4Export: profile === 'webm-vp8' ? null : 'h264+aac (operating-system encoders)' }, null, 1)}\n`);
+writeFileSync(join(resources, 'licenses', 'DISTRIBUTION.json'), `${JSON.stringify({ app: pkg.version, profile, platform, arch, electron: ELECTRON_VERSION, ffmpeg: 'electron-official-without-proprietary-codecs', recorder: platform === 'darwin' && profile === 'mp4', mp4Export: profile === 'webm-vp8' ? null : platform === 'linux' ? 'h264 only with a hardware encoder Chromium offers, no aac encoder: webm (vp9+opus) instead, said before and after the export' : 'h264+aac (operating-system encoders)' }, null, 1)}\n`);
 if (problems.length) {
   for (const p of problems) console.error(`  ✗ ${p}`);
   throw new Error('Lisans bildirimleri eksik; paket tamamlanmadı');
@@ -260,7 +274,7 @@ function ffmpegNotice() {
   return `# FFmpeg (LGPL-2.1-or-later)
 
 Zeyvola, Electron ile gelen FFmpeg kitaplığını dinamik olarak bağlanan ayrı bir dosya olarak içerir:
-${platform === 'darwin' ? '`Zeyvola.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib`' : '`ffmpeg.dll`'}.
+${platform === 'darwin' ? '`Zeyvola.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib`' : platform === 'linux' ? '`libffmpeg.so` (kurulu .deb paketinde `/usr/lib/zeyvola/libffmpeg.so`)' : '`ffmpeg.dll`'}.
 Bu dosya Electron ${ELECTRON_VERSION} sürümünün resmi \`ffmpeg-v${ELECTRON_VERSION}-${platform}-${arch}.zip\` derlemesidir (tescilli codec'ler olmadan;
 H.264 ve AAC çözücüleri içermez). Sürüm dizesi: \`git-2026-07-15-6cfe2122b0\`.
 
@@ -274,9 +288,14 @@ taken unchanged from Electron's official \`ffmpeg-v${ELECTRON_VERSION}-${platfor
   Electron ${src.electron}; its version headers carry the same id as this binary, \`${src.binaryVersionString}\`), Electron's
   patches for it and Electron's build arguments for this library.
   Kaynak: aynı GitHub sürümünün \`${src.bundle.file}\` dosyası (yukarıdaki revizyon, Electron yamaları ve derleme ayarları).
-  FFmpeg project: https://ffmpeg.org/ · Chromium fork: https://chromium.googlesource.com/chromium/third_party/ffmpeg
+${platform === 'linux' ? `  Linux: the release page of this version is ${pkg.homepage}/releases/tag/v${pkg.version}. Whoever passes this
+  package on (a .deb built from the repository included) offers that file with it. In Zeyvola's source repository,
+  \`node tools/ffmpeg-source.mjs\` collects the same source (git tree ${src.tree}).
+  Linux: bu sürümün sayfası ${pkg.homepage}/releases/tag/v${pkg.version}. Bu paketi başkasına veren (depodan derlenen
+  .deb dahil) o dosyayı da sunar. Zeyvola'nın kaynak deposunda \`node tools/ffmpeg-source.mjs\` aynı kaynağı toplar.
+` : ''}  FFmpeg project: https://ffmpeg.org/ · Chromium fork: https://chromium.googlesource.com/chromium/third_party/ffmpeg
 - You may replace this library with a modified, interface-compatible build. On macOS, re-sign the app afterwards
-  (for example \`codesign --force --deep --sign - Zeyvola.app\`). Zeyvola's terms do not forbid modifying the library or
+  (for example \`codesign --force --deep --sign - Zeyvola.app\`).${platform === 'linux' ? ' On Linux, replace `/usr/lib/zeyvola/libffmpeg.so` (as root); reinstalling or updating the package puts the original back.' : ''} Zeyvola's terms do not forbid modifying the library or
   reverse engineering for debugging such modifications.
 - Zeyvola does not own FFmpeg. FFmpeg is a trademark of Fabrice Bellard.
 `;

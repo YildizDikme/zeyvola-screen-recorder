@@ -3,7 +3,7 @@
 Working brief for coding agents in this repository. `README.md` is the user-facing documentation; `CONTRIBUTING.md` is for people.
 
 ## Project
-Zeyvola is an Electron + TypeScript + React desktop app that records screen, camera, microphone and system audio as separate tracks, then edits them (automatic zoom from clicks, privacy masks, camera layout, 16:9/9:16/1:1/4:5) and exports MP4 or WebM. Targets macOS 13+ (Apple silicon, Intel) and Windows 10/11 x64. pnpm workspace; source-available under PolyForm Shield 1.0.0.
+Zeyvola is an Electron + TypeScript + React desktop app that records screen, camera, microphone and system audio as separate tracks, then edits them (automatic zoom from clicks, privacy masks, camera layout, 16:9/9:16/1:1/4:5) and exports MP4 or WebM. Targets macOS 13+ (Apple silicon, Intel) and Windows 10/11 x64; Linux x64 is a preview (`.deb` for Debian/Ubuntu, X11 and Wayland): built from source, not published; tried on X11, Ubuntu 24.04 x64 in CI only. pnpm workspace; source-available under PolyForm Shield 1.0.0.
 
 ## Repository layout
 - `apps/desktop` (`@zeyvola/desktop`): the Electron app. `src/main` main process (capture, projects, export writers, settings), `src/preload` (IPC channel allowlist exposed as `window.zeyvola`), `src/renderer` (React UI, editor, in-app test suites in `testing/`), `src/shared` (code used by both: i18n, brand, distribution profiles), `scripts/` (build, start, package, run-suite, release assets).
@@ -17,10 +17,10 @@ Zeyvola is an Electron + TypeScript + React desktop app that records screen, cam
 - `native/input-macos`: Swift click and scroll helper.
 - `native/audio-macos`: Swift helper that decodes imported audio and rewrites it as Opus.
 - `native/helper-windows`: C helper for Windows (clicks, imported audio, Media Foundation MP4), cross-compiled with Zig.
-- `tests/`: suites outside `pnpm test`: `audit/` (privacy harness, persistence audit), `real-capture/` and `real-capture-web/` (real screen recording), `media-check/` (file checks with AVFoundation / Media Foundation), `windows-env/` and `windows-terms/` (Windows CI helpers).
+- `tests/`: suites outside `pnpm test`: `audit/` (privacy harness, persistence audit), `real-capture/` and `real-capture-web/` (real screen recording; `linux-pointer.py` for Linux CI), `media-check/` (file checks with AVFoundation / Media Foundation), `windows-env/` and `windows-terms/` (Windows CI helpers).
 - `tools/`: module boundary check, license inventory and third-party notices, codec audit, FFmpeg source package, Electron artifact download, Zig fetch, Windows test script.
 - `docs/`: generated license notices and records, README images and screenshots, Windows test checklist (Turkish).
-- `.github/workflows`: `ci.yml` (macOS: install, typecheck, test), `windows.yml` (Windows runner; only on `ci/windows**` branches or started by hand).
+- `.github/workflows`: `ci.yml` (macOS: install, typecheck, test), `windows.yml` (Windows runner; only on `ci/windows**` branches or started by hand), `linux.yml` (Ubuntu runner on Xvfb: typecheck, test, `.deb` build and lintian, install, smoke and interface tests with a real X11 recording; on pull requests, `main` and `ci/linux**`).
 
 ## Setup and commands
 Node >= 22.12 (`.nvmrc`: 22.21.1), pnpm 10 (`packageManager: pnpm@10.15.0`; `corepack enable` provides it). The documented setup is macOS (Apple silicon) with Xcode Command Line Tools; packaging, native helpers and audits call `swiftc`, `clang`, `codesign` and similar tools.
@@ -37,7 +37,7 @@ pnpm test         # node tools/check-boundaries.mjs && vitest run
 pnpm package      # local package -> apps/desktop/out/<profile>/<platform>-<arch>/
 ```
 
-- Package options: `pnpm package -- --profile mp4|webm [--platform darwin|win32] [--arch arm64|x64]`; then `pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release`.
+- Package options: `pnpm package -- --profile mp4|webm [--platform darwin|win32|linux] [--arch arm64|x64]`; then `pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release`. On Linux, `pnpm package:deb` builds the `.deb` (maintainer from the `maintainer` field in `apps/desktop/package.json`).
 - In-app suites (start the real app; need a display and a GPU; not run in CI on macOS): `pnpm smoke`, `pnpm perftest`, `pnpm uitest`, `pnpm docshots`.
 - Native helpers: `pnpm native:mac`, `pnpm native:input`, `pnpm native:audio` (macOS); `pnpm native:win` (needs Zig at `tools/.cache/zig/zig` or `$ZIG`).
 - Audit tests: `npx vitest run --config tests/audit/vitest.audit.config.ts` and `node tests/audit/run-privacy-harness.mjs`.
@@ -73,7 +73,7 @@ pnpm package      # local package -> apps/desktop/out/<profile>/<platform>-<arch
 4. Recording, rendering, export or UI changed: `pnpm smoke`, and `pnpm uitest` where relevant, on a machine with a display and a GPU.
 5. Persistence or privacy masks changed: the two audit commands above.
 6. Packaging or codecs changed: `pnpm package`, then `pnpm codec-audit` on the output as shown above.
-7. Windows-specific code: push to a `ci/windows*` branch or start the Windows workflow by hand.
+7. Windows-specific code: push to a `ci/windows*` branch or start the Windows workflow by hand. Linux-specific code: `linux.yml` runs on the pull request.
 8. `git status`: no generated or build files you did not mean to change.
 
 Note: the README says code contributions (pull requests) are not accepted for now. Bug reports and suggestions go to Issues; security reports follow `SECURITY.md`.

@@ -1439,6 +1439,8 @@ async function gone(url: string): Promise<boolean> {
 
 /** The file name runExport asks for: "<project> <format name>.<ext>" in exports/. */
 const exportPath = (project: Project, ext: string) => `exports/${project.name} ${project.variants.find((v) => v.id === 'v_16x9')!.name.replace(':', 'x')}.${ext}`;
+/** The format an export really wrote: WebM where the route stands in for MP4 (Linux, a PC without H.264). */
+const writtenAs = (result: { support?: { ok: boolean; written?: string } } | null, asked: string) => (result?.support?.ok && result.support.written) || asked;
 
 /**
  * A source video that is broken or missing ends the export with "error", a message naming
@@ -1473,7 +1475,7 @@ async function exportWithBadSource(checks: Check[]): Promise<void> {
         sleep(60_000).then(() => null),
       ]);
       const ms = performance.now() - t0;
-      const left = !(await gone(mediaUrl(opened.mediaBase, exportPath(project, format))));
+      const left = !(await gone(mediaUrl(opened.mediaBase, exportPath(project, writtenAs(result, format)))));
       const ok = !!result && result.phase === 'error' && !!result.message?.includes(file) && !left;
       checks.push({ name, ok, ms, detail: result ? `${result.phase}: "${result.message ?? ''}"${left ? ', yarım dosya exports/ içinde kaldı' : ''}` : '60 sn içinde bitmedi' });
     } catch (e) {
@@ -1521,7 +1523,7 @@ async function exportContextLoss(checks: Check[]): Promise<void> {
       } finally {
         HTMLCanvasElement.prototype.getContext = original;
       }
-      const url = mediaUrl(mediaBase, exportPath(project, format));
+      const url = mediaUrl(mediaBase, exportPath(project, writtenAs(result, format)));
       const seconds = sequenceDuration(project) / 705_600_000;
       if (kind === 'bir kez') {
         // Frames right after the loss and the last one must show the picture, not a blank canvas.

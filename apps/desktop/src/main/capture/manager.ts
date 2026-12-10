@@ -12,6 +12,7 @@ import type { ProbedFile } from './helper-client';
 import { NativeMacBackend } from './native-macos';
 import { parseSessionLog, recoverAbandoned, recoverFolder, SESSION_FILE, type FolderResult, type ProjectEntry, type RecoveryDeps } from './recovery';
 import { RecorderCrash, type CaptureBackend } from './types';
+import { listingGroups } from './sources';
 import { WebCaptureBackend } from './web-backend';
 import { probeWebmFolder } from './webm-probe';
 
@@ -100,10 +101,13 @@ export class CaptureManager extends EventEmitter {
     const displays = screen.getAllDisplays();
     const primaryId = String(screen.getPrimaryDisplay().id);
     const isPrimary = (s: SourceInfo) => s.kind === 'display' && s.displayId === primaryId;
-    const sources = await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 480, height: 300 }, fetchWindowIcons: true });
+    const sources: Electron.DesktopCapturerSource[] = [];
+    for (const types of listingGroups()) sources.push(...await desktopCapturer.getSources({ types, thumbnailSize: { width: 480, height: 300 }, fetchWindowIcons: true }));
     return sources.map((s): SourceInfo => {
       const isScreen = s.id.startsWith('screen:');
-      const d = isScreen ? displays.find((x) => String(x.id) === s.display_id) ?? displays[0] : undefined;
+      // A screen picked in the Wayland portal's dialog names no display: its place on the desktop is
+      // known only when there is a single display (otherwise no bounds, so no region on it).
+      const d = isScreen ? displays.find((x) => String(x.id) === s.display_id) ?? (displays.length === 1 ? displays[0] : undefined) : undefined;
       return {
         id: s.id,
         kind: isScreen ? 'display' : 'window',

@@ -73,7 +73,7 @@ All files, checksums and the FFmpeg source package: [Releases](https://github.co
 - **Standard files.** Export **MP4** (H.264 + AAC, written by the operating system's own encoder; opens in the players built into macOS and Windows) or **WebM** (VP9 + Opus), at 1080p or 4K, 30 or 60 fps.
 - **Your recordings stay yours.** Projects and recordings stay on your computer. Zeyvola makes no network requests, sends no telemetry and never records keystrokes.
 - **Nothing lost to a crash.** If Zeyvola or its recorder stops during a recording, the recording is added back to its project the next time Zeyvola starts.
-- **Turkish and English interface.** It follows your computer's language on first launch; you can change it any time.
+- **Turkish, English and Brazilian Portuguese interface.** It follows your computer's language on first launch; you can change it any time.
 
 Also on the timeline: trim, split, add videos (MP4, MOV, WebM), markers during recording, pause and resume, camera moves over time, themes and backgrounds, undo and redo.
 
@@ -146,6 +146,24 @@ Exported videos stay where you saved them. On macOS you can also remove Zeyvola'
 
 </details>
 
+### Linux (preview)
+Linux support is a **preview**: no ready-made package has been published yet, but you can build one from source. On Linux (Node.js 22.12+, pnpm, `dpkg-deb`), this builds a `.deb` package for Debian and Ubuntu and installs it:
+
+```bash
+pnpm install
+pnpm package:deb
+sudo apt install ./apps/desktop/out/mp4/zeyvola_*_amd64.deb
+```
+
+- **Tried:** X11 on Ubuntu 24.04 x64, by the automated tests on GitHub's machine: install with `apt`, a real recording of the screen, and an export.
+- **Not tried yet:** Wayland (PipeWire), Ubuntu 22.04, Debian, and arm64. No package for other distributions yet.
+- **X11:** screens and windows are listed as on Windows.
+- **Wayland** (GNOME, KDE Plasma and others; needs `xdg-desktop-portal` and PipeWire): the system's sharing dialog opens with the recording screen and asks which screen to share; refresh the list to pick another. **Screens only:** under Wayland the dialog gives no app the position of a window or of the pointer, so window recording needs an X11 session (for example *Ubuntu on Xorg* on the login screen). A region can be chosen when there is one display.
+- **Not on Linux yet:** system audio (microphone and camera work); clicks are not recorded, so automatic zoom has fewer suggestions (none for window recordings and under Wayland, where the pointer's position is not known); **MP4 export**: Chromium on Linux has no AAC encoder and, without a hardware encoder it can use, no H.264 encoder, so the video is saved as **WebM** (VP9 + Opus) and Zeyvola says so before and after the export; imported MP4/MOV videos are added without their sound (Zeyvola says so) and their picture needs a hardware video decoder; a WebM copy works.
+- **Sandbox:** the package installs Chromium's sandbox helper `/usr/lib/zeyvola/chrome-sandbox` owned by root with the setuid bit, so the sandbox also works where Ubuntu 23.10+ restricts user namespaces. Zeyvola is never started without it.
+- **No AppImage:** an AppImage cannot carry a root-owned sandbox helper, so on Ubuntu 23.10+ it would have to run without Chromium's sandbox; building one would also download tools during the build.
+- **Uninstall:** `sudo apt remove zeyvola`. Projects stay in `Zeyvola Projeleri` in your Videos folder; settings in `~/.config/Zeyvola`.
+
 ### Privacy
 Recordings, cursor data and projects stay on your computer. Zeyvola makes no network requests and sends no telemetry. Keystrokes are not recorded. Clicks are stored locally only, for zoom suggestions.
 
@@ -179,7 +197,11 @@ pnpm dev                      # build and open the app (pnpm build && pnpm start
 pnpm test && pnpm typecheck   # unit tests and type check
 pnpm package                  # macOS package → apps/desktop/out/mp4/darwin-<arch>/
 pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release
+pnpm package -- --platform linux   # Linux package folder → apps/desktop/out/mp4/linux-<arch>/ (on Linux or macOS)
+pnpm package:deb                   # on Linux: that folder as a .deb, checked (tools/linux-deb.mjs)
 ```
+
+On Linux, `pnpm start` and the test suites keep Chromium's sandbox on. Where it cannot start (Ubuntu 23.10+ with Electron's npm copy), they stop and print how to enable it (`chrome-sandbox` owned by root with mode 4755, or user namespaces); `ZEYVOLA_DEV_NO_SANDBOX=1` runs a development build without it, on request only. `.github/workflows/linux.yml` runs the Linux tests.
 
 `pnpm package` builds the published configuration by default (`ZEYVOLA_DIST=mp4`: the macOS recording helper; MP4 as H.264 + AAC, WebM as VP9 + Opus). The helper is built as a universal binary (arm64 + x86_64) by `native/recorder-macos/build.sh`. `--profile webm` is the configuration without the helper, recording through the browser engine only. Packages are ad-hoc signed for local testing.
 
@@ -258,7 +280,7 @@ Bug reports and suggestions are welcome as [Issues](https://github.com/YildizDik
 - **Standart dosyalar.** **MP4** (H.264 + AAC, işletim sisteminin kendi kodlayıcısıyla; macOS ve Windows'un kendi oynatıcıları açar) ya da **WebM** (VP9 + Opus); 1080p veya 4K, 30 veya 60 fps.
 - **Kayıtlarınız sizde kalır.** Projeler ve kayıtlar bilgisayarınızda kalır. Zeyvola ağ isteği yapmaz, telemetri göndermez, tuş vuruşlarını kaydetmez.
 - **Çökme kaydı götürmez.** Kayıt sırasında Zeyvola ya da kayıt yardımcısı kapanırsa, kayıt bir sonraki açılışta projesine geri eklenir.
-- **Türkçe ve İngilizce arayüz.** İlk açılışta bilgisayarınızın diline uyar; istediğiniz zaman değiştirebilirsiniz.
+- **Türkçe, İngilizce ve Brezilya Portekizcesi arayüz.** İlk açılışta bilgisayarınızın diline uyar; istediğiniz zaman değiştirebilirsiniz.
 
 Zaman çizelgesinde ayrıca: kesme, bölme, video ekleme (MP4, MOV, WebM), kayıt sırasında işaret koyma, duraklatma ve devam, zaman içinde kamera hareketi, temalar ve arka planlar, geri al ve yinele.
 
@@ -332,6 +354,24 @@ Dışa aktardığınız videolar kaydettiğiniz yerde kalır. macOS'ta **Sistem 
 
 </details>
 
+### Linux (önizleme)
+Linux desteği bir **önizleme**: hazır paket henüz yayımlanmadı, kaynaktan derlenebilir. Linux'ta (Node.js 22.12+, pnpm, `dpkg-deb`) şu komutlar Debian ve Ubuntu için `.deb` paketini derler ve kurar:
+
+```bash
+pnpm install
+pnpm package:deb
+sudo apt install ./apps/desktop/out/mp4/zeyvola_*_amd64.deb
+```
+
+- **Denenen:** X11'de, Ubuntu 24.04 x64'te, GitHub'ın makinesindeki otomatik testlerle: `apt` ile kurulum, ekranın gerçek kaydı ve dışa aktarma.
+- **Henüz denenmeyen:** Wayland (PipeWire), Ubuntu 22.04, Debian ve arm64. Başka dağıtımlar için henüz paket yok.
+- **X11:** ekranlar ve pencereler Windows'taki gibi listelenir.
+- **Wayland** (GNOME, KDE Plasma ve diğerleri; `xdg-desktop-portal` ve PipeWire gerekir): kayıt ekranı açılınca sistemin paylaşım penceresi hangi ekranın paylaşılacağını sorar; başka bir ekran için listeyi yenileyin. **Yalnızca ekran:** Wayland'de bu pencere uygulamalara bir pencerenin ya da fare imlecinin yerini vermez; pencere kaydı için X11 oturumu gerekir (ör. giriş ekranında *Ubuntu on Xorg*). Tek ekran varsa bölge seçilebilir.
+- **Linux'ta henüz yok:** sistem sesi (mikrofon ve kamera çalışır); tıklamalar kaydedilmez, bu yüzden otomatik zoom daha az öneri getirir (pencere kayıtlarında ve imlecin yerinin bilinmediği Wayland'de hiç); **MP4 dışa aktarma**: Linux'taki Chromium'da AAC kodlayıcısı, kullanabileceği bir donanım kodlayıcısı yoksa H.264 kodlayıcısı da yoktur; video **WebM** (VP9 + Opus) olarak kaydedilir ve Zeyvola bunu dışa aktarmadan önce ve sonra söyler; eklenen MP4/MOV videolar sesleri olmadan eklenir (Zeyvola bunu söyler) ve görüntüleri için donanım video çözücüsü gerekir; WebM kopyası çalışır.
+- **Korumalı alan (sandbox):** paket Chromium'un sandbox yardımcısını `/usr/lib/zeyvola/chrome-sandbox` root sahipli ve setuid bitli kurar; böylece Ubuntu 23.10+ kullanıcı ad alanlarını kısıtlasa da korumalı alan çalışır. Zeyvola onsuz hiç başlatılmaz.
+- **AppImage yok:** AppImage root sahipli bir sandbox yardımcısı taşıyamaz; Ubuntu 23.10+'da Chromium'un korumalı alanı olmadan çalışması gerekirdi. Ayrıca derlerken araç indirmek gerekirdi.
+- **Kaldırma:** `sudo apt remove zeyvola`. Projeler Videolar klasöründeki `Zeyvola Projeleri`'nde, ayarlar `~/.config/Zeyvola`'da kalır.
+
 ### Gizlilik
 Kayıtlar, imleç verileri ve projeler bilgisayarınızda kalır. Zeyvola ağ isteği yapmaz ve telemetri göndermez. Tuş vuruşları kaydedilmez. Tıklamalar yalnızca zoom önerileri için ve yalnızca yerelde saklanır.
 
@@ -369,7 +409,11 @@ pnpm dev                      # derle ve uygulamayı aç (pnpm build && pnpm sta
 pnpm test && pnpm typecheck   # birim testleri ve tip denetimi
 pnpm package                  # macOS paketi → apps/desktop/out/mp4/darwin-<arch>/
 pnpm codec-audit -- apps/desktop/out/mp4/darwin-arm64 --profile mp4 --probe --release
+pnpm package -- --platform linux   # Linux paket klasörü → apps/desktop/out/mp4/linux-<arch>/ (Linux ya da macOS'ta)
+pnpm package:deb                   # Linux'ta: o klasörden denetlenmiş .deb (tools/linux-deb.mjs)
 ```
+
+Linux'ta `pnpm start` ve test takımları Chromium'un korumalı alanını açık tutar. Başlatamadıkları yerde (Ubuntu 23.10+ ve Electron'un npm kopyası) durur ve nasıl açılacağını yazar (`chrome-sandbox` root sahipli ve 4755 kipli, ya da kullanıcı ad alanları); `ZEYVOLA_DEV_NO_SANDBOX=1` yalnızca istenirse geliştirme sürümünü onsuz çalıştırır. Linux testlerini `.github/workflows/linux.yml` çalıştırır.
 
 `pnpm package` varsayılan olarak yayımlanan yapılandırmayı (`ZEYVOLA_DIST=mp4`: macOS kayıt yardımcısı; MP4 H.264 + AAC, WebM VP9 + Opus) derler. Kayıt yardımcısı `native/recorder-macos/build.sh` ile evrensel ikili (arm64 + x86_64) olarak derlenir. `--profile webm`, kayıt yardımcısı olmadan yalnızca tarayıcı motoruyla kaydeden yapılandırmadır. Paketler yerel test için geçici imzalanır.
 

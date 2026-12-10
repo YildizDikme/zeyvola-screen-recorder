@@ -191,6 +191,11 @@ export interface AppInfo {
   suite?: 'smoke' | 'perf' | 'ui' | 'docs';
   /** Smoke only: also time exports at 1080p/4K, 30/60 fps (ZEYVOLA_SMOKE_EXPORT_MATRIX=1). */
   smokeExportMatrix?: boolean;
+  /**
+   * Linux in a Wayland session: screens are picked in the desktop portal's own dialog and windows
+   * cannot be recorded (apps/desktop/src/main/capture/sources.ts). Absent elsewhere.
+   */
+  linuxWayland?: boolean;
 }
 
 /** Test suites only: CPU time used so far by all of the app's processes. */
@@ -271,7 +276,7 @@ export const Schemas = {
   'export:write': ExportWrite,
   'export:end': z.object({ exportId: z.string().min(8).max(80), cancel: z.boolean().default(false) }),
   'shell:showItem': z.object({ path: z.string().min(1).max(4096) }),
-  'settings:set': z.object({ language: z.enum(['auto', 'tr', 'en']) }),
+  'settings:set': z.object({ language: z.enum(['auto', 'tr', 'en', 'pt']) }),
   'media:importVideo': z.object({ id: ProjectId, token: z.string().regex(/^pick_[a-f0-9]{16}$/) }),
   'media:discardImport': z.object({ id: ProjectId, recordingId: z.string().regex(/^imp_[a-f0-9]{12}$/) }),
   'capture:dismissRecovery': z.object({ recordingId: z.string().regex(/^rec_[A-Za-z0-9-]{8,64}$/) }),

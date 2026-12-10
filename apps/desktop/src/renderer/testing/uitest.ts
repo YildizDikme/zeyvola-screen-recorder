@@ -721,8 +721,9 @@ interface RealCapture {
  * the recording screen does, without camera or microphone: this run has no fake devices (they would
  * replace the screen with Chromium's test pattern, main.ts) and a CI machine has no real ones; the
  * microphone path is the smoke test's. An outside driver
- * (tests/real-capture-web/windows-clicks.ps1) clicks while the "recording" marker exists; its
- * clicks must come back in the cursor log at the same place. A black or empty picture fails.
+ * (tests/real-capture-web/windows-clicks.ps1; linux-pointer.py on X11, which only moves the pointer)
+ * clicks while the "recording" marker exists; its clicks must come back in the cursor log at the
+ * same place. A black or empty picture fails.
  */
 const WINDOW_STEP = 'Gerçek kayıt, seçilen pencere: yalnızca o pencere kaydedilir (bilinen renkli sınama penceresi; ekranın geri kalanı değil)';
 
@@ -782,8 +783,9 @@ async function recordScreen(shots: string[]): Promise<RealCapture> {
   const expect = (cond: unknown, message: string): void => { if (!cond) throw new Error(message); };
   const backends = await api.backends();
   const web = backends.find((b) => b.id === 'web');
-  const display = (await api.sources()).find((s) => s.kind === 'display');
-  expect(display, 'kaydedilecek ekran listede yok');
+  const listed = await api.sources();
+  const display = listed.find((s) => s.kind === 'display');
+  expect(display, `kaydedilecek ekran listede yok (liste: ${listed.map((s) => `${s.kind} ${s.id}`).join(', ') || 'boş'})`);
   const devices = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).map((d) => d.kind);
   await api.startCapture({
     projectName: 'Gerçek kayıt', target: { kind: 'display', sourceId: display!.id, displayId: display!.displayId, label: display!.name },

@@ -520,8 +520,10 @@ body { letter-spacing: -0.003em; }
 .segmented button.is-unavailable { opacity: 0.4; cursor: default; }
 .segmented button.is-unavailable:hover { color: var(--text-2); }
 
-/* Inspector tabs: icon above label so five tabs fit in either language. */
-.inspector-tabs .segmented button { flex-direction: column; height: 44px; gap: 3px; padding: 4px 2px; min-width: 0; }
+/* Inspector tabs: icon above label so the six tabs fit in every language. Equal widths while the
+   labels fit; a label that is wider in the system's font (DejaVu Sans on Debian is wider than SF or
+   Segoe UI) keeps its full width and the other tabs give way, instead of being cut. */
+.inspector-tabs .segmented button { flex-direction: column; height: 44px; gap: 3px; padding: 4px 2px; min-width: max-content; }
 .inspector-tabs .segmented button span { font-size: 10.5px; letter-spacing: 0.01em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .quick-card { align-content: start; }
 

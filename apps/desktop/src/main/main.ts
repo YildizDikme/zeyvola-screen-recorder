@@ -13,6 +13,7 @@ import { newId, type Recording } from '@zeyvola/project-model';
 import { APP_NAME, PROJECTS_FOLDER } from '../shared/brand';
 import { migrateLegacyData } from './legacy-name';
 import { CaptureManager } from './capture/manager';
+import { isWaylandSession } from './capture/sources';
 import { runCodecProbe } from './codec-probe';
 import { extractImportAudio } from './import-audio';
 import { exists } from './fsutil';
@@ -52,10 +53,28 @@ if (SMOKE) {
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-device-for-media-stream');
   // Chromium's stand-in for the screen picker answers getDisplayMedia itself with "screen 0", past
   // the source chosen in the app (capture/web-backend.ts): Windows CI recorded the first display
-  // whatever was chosen, and on macOS a window recording did not start. The real recording test goes
-  // without it, so Electron asks the app's handler, as in normal use.
+  // whatever was chosen, on macOS a window recording did not start, and under X11 (screens are named
+  // by RandR monitor, there is no screen 0) a recording could not start at all. The real recording
+  // test goes without it, so Electron asks the app's handler, as in normal use.
   if (process.env.ZEYVOLA_TEST_REAL_CAPTURE !== '1') app.commandLine.appendSwitch('use-fake-ui-for-media-stream');
+  // Linux test machines without a graphics card (CI on Xvfb): Chromium keeps WebGL2 off on its
+  // software renderer (SwiftShader, shipped with Electron) unless asked. Test runs only, and only
+  // when the test machine says so (linux.yml); the app itself never turns this on.
+  if (process.platform === 'linux' && process.env.ZEYVOLA_TEST_SOFTWARE_GL === '1') {
+    app.commandLine.appendSwitch('use-angle', 'swiftshader');
+    app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+  }
+  // Linux test machines: Chromium's own account of screen capture (desktop capturer, X11, device
+  // start) in the test log, for a recording that does not start. Test runs only.
+  if (process.platform === 'linux' && process.env.ZEYVOLA_TEST_CAPTURE_LOG === '1') {
+    app.commandLine.appendSwitch('vmodule', '*desktop_capture*=2,*screen_capturer*=2,*x_server_pixel_buffer*=2,*x_error_trap*=2,*mouse_cursor_monitor*=2,*video_capture*=1,*media_stream*=1');
+  }
 }
+
+// Linux: a native Wayland window in a Wayland session, an X11 window otherwise. Screen capture
+// follows the session (capture/sources.ts): the X11 capturer under X11, the desktop portal and
+// PipeWire under Wayland, which Chromium uses there without a feature switch.
+if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
 
 const PRIMARY = SMOKE || !!CODEC_PROBE || app.requestSingleInstanceLock();
 if (!PRIMARY) app.quit();
@@ -80,11 +99,12 @@ function windowName(wc: Electron.WebContents): string {
   if (is(hudWindow())) return 'hud';
   return 'other';
 }
+
 // Windows: Microsoft's d3dcompiler_47.dll ships as "d3dcompiler_47.dll.terms-pending" and gets its
 // real name only after its terms are accepted (windows-terms.ts), so no process can load the
 // shipped copy before. Accepted earlier (an update brought the pending name again): rename it now,
 // before the app is ready, and restart once. If that fails the app starts as it is and says so.
-const TERMS_ACTION = SMOKE || CODEC_PROBE ? 'none' : startupAction(process.platform, dllFiles(), termsAccepted(app.getPath('userData')));
+const TERMS_ACTION = SMOKE || CODEC_PROBE || process.platform !== 'win32' ? 'none' : startupAction(process.platform, dllFiles(), termsAccepted(app.getPath('userData')));
 const TERMS_PENDING = TERMS_ACTION === 'ask';
 const ACTIVATION = TERMS_ACTION === 'activate' ? activateDll() : null;
 const RESTART_FOR_DLL = ACTIVATION?.ok === true;
@@ -183,6 +203,7 @@ function registerIpc(): void {
     osVersion: process.getSystemVersion(), projectsRoot: store.root, smoke: SMOKE,
     ...(SUITE ? { suite: SUITE } : {}),
     ...(SMOKE && process.env.ZEYVOLA_SMOKE_EXPORT_MATRIX === '1' ? { smokeExportMatrix: true } : {}),
+    ...(process.platform === 'linux' && isWaylandSession() ? { linuxWayland: true } : {}),
   }));
 
   // Projects

@@ -43,6 +43,8 @@ export function NewRecording(props: { initialKind?: Kind; onBack: () => void; on
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [level, setLevel] = useState(0);
+  // Linux under Wayland: screens come from the system's sharing dialog, windows cannot be recorded.
+  const [wayland, setWayland] = useState(false);
   const camVideo = useRef<HTMLVideoElement>(null);
   const streams = useRef<MediaStream[]>([]);
   const cams = useDevices('videoinput', cameraOn);
@@ -67,6 +69,7 @@ export function NewRecording(props: { initialKind?: Kind; onBack: () => void; on
   useEffect(() => {
     void loadSources();
     void api.backends().then(setBackends);
+    void api.appInfo().then((i) => setWayland(!!i.linuxWayland));
   }, [loadSources]);
 
   const visible = (sources ?? []).filter((s) => (kind === 'window' ? s.kind === 'window' : s.kind === 'display'));
@@ -202,12 +205,29 @@ export function NewRecording(props: { initialKind?: Kind; onBack: () => void; on
             <IconButton icon="refresh" label={t("Kaynakları yenile")} onClick={() => void loadSources()} />
           </div>
           {sources === null && <div className="loading-line" />}
-          {sources && visible.length === 0 && (
+          {wayland && kind === 'window' && (
+            <div className="note is-warning"><Icon name="warning" size={14} />
+              {t("Wayland oturumunda pencere kaydı yok: sistemin paylaşım penceresi uygulamalara pencerenin yerini ve fare imlecini vermiyor. Ekranı ya da bir bölgeyi kaydedin; pencere kaydı için oturumu X11 ile açın (giriş ekranında ör. \"Ubuntu on Xorg\").")}
+            </div>
+          )}
+          {wayland && kind !== 'window' && visible.length > 0 && (
+            <p className="muted small">{t("Wayland: ekranı sistemin paylaşım penceresinde seçtiniz. Başka bir ekran için listeyi yenileyin.")}</p>
+          )}
+          {kind === 'region' && source && !source.bounds && (
+            <div className="note is-warning"><Icon name="warning" size={14} />
+              {t("Bu ekranın masaüstündeki yeri bilinmiyor (Wayland, birden çok ekran); bölge seçilemez. Ekranın tamamını kaydedin.")}
+            </div>
+          )}
+          {sources && visible.length === 0 && !(wayland && kind === 'window') && (
             <div className="note is-warning"><Icon name="warning" size={14} />
               {perms?.screen === 'denied'
                 ? t("Ekran kaydı izni yok. Sistem Ayarları › Gizlilik ve Güvenlik › Ekran ve Sistem Ses Kaydı bölümünde Zeyvola'yı açın, sonra Zeyvola'yı yeniden başlatın. Zeyvola listede açık görünüyorsa (ör. bir güncellemeden sonra), onu \"–\" ile listeden kaldırıp yeniden izin verin.")
-                : t("Kaynak bulunamadı. macOS'ta Sistem Ayarları › Gizlilik ve Güvenlik › Ekran Kaydı bölümünden izin vermeniz gerekebilir.")}
-              <button type="button" className="link" onClick={() => api.openPermissionSettings('screen')}>{t("Ayarları aç")}</button>
+                : wayland
+                  ? t("Kaynak bulunamadı. Linux'ta ekran paylaşımı için xdg-desktop-portal ve PipeWire gerekir; açılan paylaşım penceresinde ekranı seçin, ardından listeyi yenileyin.")
+                  : api.platform() === 'linux'
+                  ? t("Kaynak bulunamadı. Listeyi yenileyin.")
+                  : t("Kaynak bulunamadı. macOS'ta Sistem Ayarları › Gizlilik ve Güvenlik › Ekran Kaydı bölümünden izin vermeniz gerekebilir.")}
+              {api.platform() !== 'linux' && <button type="button" className="link" onClick={() => api.openPermissionSettings('screen')}>{t("Ayarları aç")}</button>}
               {perms?.screen === 'denied' && <button type="button" className="link" onClick={() => void api.relaunch()}>{t("Yeniden başlat")}</button>}
             </div>
           )}
@@ -251,6 +271,8 @@ export function NewRecording(props: { initialKind?: Kind; onBack: () => void; on
               <p className="muted small">
                 {window.zeyvola.platform === 'darwin'
                   ? t("macOS’ta bilgisayarın kendi sesi bu sürümde kaydedilemiyor. Mikrofon, kamera ve ekran kaydı normal çalışır.")
+                  : window.zeyvola.platform === 'linux'
+                  ? t("Linux’ta bilgisayarın kendi sesi bu sürümde kaydedilemiyor. Mikrofon, kamera ve ekran kaydı normal çalışır.")
                   : t("Bu kayıt yönteminde bilgisayarın sesi kaydedilemiyor.")}
               </p>
             )}
@@ -288,7 +310,7 @@ export function NewRecording(props: { initialKind?: Kind; onBack: () => void; on
             </div>
           )}
           {error && <p className="note is-error"><Icon name="warning" size={14} />{error}</p>}
-          <Button variant="record" size="lg" icon="record" wide onClick={start} disabled={!source || starting || (kind === 'region' && !region)}>
+          <Button variant="record" size="lg" icon="record" wide onClick={start} disabled={!source || starting || (kind === 'region' && (!region || !source.bounds)) || (wayland && kind === 'window')}>
             {starting ? t("Kamera ve kayıt hazırlanıyor…") : t("Kaydı başlat")}
           </Button>
           <p className="muted small center">{t("Kayıt sırasında:")} <kbd className="kbd">{keyLabel(RECORDING_KEYS.stop)}</kbd> {t("bitir ·")} <kbd className="kbd">{keyLabel(RECORDING_KEYS.pause)}</kbd> {t("duraklat ·")} <kbd className="kbd">{keyLabel(RECORDING_KEYS.mark)}</kbd> {t("işaret")}</p>
