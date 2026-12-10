@@ -55,6 +55,8 @@ export const BINARY_NOTICES = {
     [/^Zeyvola\.app\/Contents\/MacOS\/Zeyvola$/, 'electron'],
     [/\/Electron Framework\.framework\/Versions\/A\/Electron Framework$/, 'electron'],
     [/\/Electron Framework\.framework\/Versions\/A\/Helpers\/chrome_crashpad_handler$/, 'chromium:Crashpad'],
+    // Electron's own app shim launcher (not in 44.8.0, present in 44.12.2); links only system frameworks.
+    [/\/Electron Framework\.framework\/Versions\/A\/Helpers\/app_shim_loader$/, 'electron'],
     [/\/Libraries\/libffmpeg\.dylib$/, 'chromium:ffmpeg'],
     [/\/Libraries\/libvk_swiftshader\.dylib$/, 'chromium:SwiftShader'],
     [/\/Mantle\.framework\//, 'supplement:mantle'],

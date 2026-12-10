@@ -58,8 +58,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.0)
       electron:
-        specifier: 44.8.0
-        version: 44.8.0
+        specifier: 44.12.2
+        version: 44.12.2
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
@@ -602,8 +602,8 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  electron@44.8.0:
-    resolution: {integrity: sha512-Yn2tJ335l8MGRJj86vaAYq1MOidtiw9eXdmHX6p3ecHQWwucsMMBxDzqUrYnXEHyqdc/IhOh2KGHzmizJvzd3Q==}
+  electron@44.12.2:
+    resolution: {integrity: sha512-jm3jhc6R4Nwi7Cae9V/8BfkDpt62PiwYyWlPSN10mPRp7u+xWSlPcddsYsMT0mGl7GbdlJHfVROo+Vr839132A==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -1205,7 +1205,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  electron@44.8.0:
+  electron@44.12.2:
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
       '@electron/get': 5.1.0

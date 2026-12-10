@@ -31,7 +31,7 @@ describe('Windows version information', () => {
   });
 
   it('turns version strings into four 16-bit parts', () => {
-    expect(versionParts('44.8.0')).toEqual([44, 8, 0, 0]);
+    expect(versionParts('44.12.2')).toEqual([44, 12, 2, 0]);
     expect(versionParts('1.2.3.4.5')).toEqual([1, 2, 3, 4]);
     expect(versionParts('x')).toEqual([0, 0, 0, 0]);
   });
