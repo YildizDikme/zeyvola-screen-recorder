@@ -4,6 +4,11 @@ Bu dosya Zeyvola'nın sürümlerindeki önemli değişiklikleri listeler.
 
 *This file lists notable changes in each Zeyvola release.*
 
+## 0.2.1 — 2026-12-10
+
+### Düzeltmeler / Fixes
+- Kamera artık ayna gibi çevrilmiyor. Kayıt ekranındaki kamera önizlemesi ve yeni projelerdeki kamera, kaydedilen dosyada ve başka kayıt uygulamalarında olduğu gibi görünüyor. Aynayla kaydedilmiş eski projeler olduğu gibi açılır; Kamera sekmesindeki Ayna görüntüsü anahtarı duruyor. *The camera is no longer flipped like a mirror. The camera preview on the recording screen and the camera in new projects look the way the recorded file and other recording apps show them. Older projects saved with mirroring open unchanged; the Mirror switch in the Camera tab is still there.*
+
 ## 0.2.0 — 2026-12-10
 
 Kararlılık ve düzenleme sürümü: kayıt sırasındaki çökmeler, iptal ve çok kısa kayıtlar artık iz bırakmadan ya da kayıp olmadan ele alınıyor; zoom sırasında kamera yer açıyor. macOS (Apple Silicon ve Intel) ve Windows 10/11 x64.
