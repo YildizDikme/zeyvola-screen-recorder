@@ -9,20 +9,20 @@ https://github.com/user-attachments/assets/8c0ef66a-10f1-4f10-9bc3-ced7fdc3817b
 </p>
 
 <p align="center">
-  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-macos-arm64.dmg"><img src="docs/readme/download-mac-arm64.svg" width="300" alt="Download Zeyvola 0.2.2 for Mac with Apple silicon (.dmg)"></a>
-  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-macos-x64.dmg"><img src="docs/readme/download-mac-intel.svg" width="300" alt="Download Zeyvola 0.2.2 for Mac with an Intel processor (.dmg)"></a>
-  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-windows-x64.zip"><img src="docs/readme/download-windows.svg" width="300" alt="Download Zeyvola 0.2.2 for Windows 10 and 11, 64-bit (.zip)"></a>
+  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-macos-arm64.dmg"><img src="docs/readme/download-mac-arm64.svg" width="300" alt="Download Zeyvola 0.2.3 for Mac with Apple silicon (.dmg)"></a>
+  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-macos-x64.dmg"><img src="docs/readme/download-mac-intel.svg" width="300" alt="Download Zeyvola 0.2.3 for Mac with an Intel processor (.dmg)"></a>
+  <a href="https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-windows-x64.zip"><img src="docs/readme/download-windows.svg" width="300" alt="Download Zeyvola 0.2.3 for Windows 10 and 11, 64-bit (.zip)"></a>
 </p>
 
 <p align="center">
-  <sub>Version 0.2.2 · macOS 13+ (Apple silicon and Intel) · Windows 10 / 11 (64-bit)</sub>
+  <sub>Version 0.2.3 · macOS 13+ (Apple silicon and Intel) · Windows 10 / 11 (64-bit)</sub>
 </p>
 
 | Computer | Download |
 |---|---|
-| Mac with Apple silicon (M1, M2, M3, M4 …) | [**Zeyvola-0.2.2-macos-arm64.dmg**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-macos-arm64.dmg) |
-| Mac with an Intel processor | [**Zeyvola-0.2.2-macos-x64.dmg**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-macos-x64.dmg) |
-| Windows 10 / 11 (64-bit) | [**Zeyvola-0.2.2-windows-x64.zip**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.2/Zeyvola-0.2.2-windows-x64.zip) |
+| Mac with Apple silicon (M1, M2, M3, M4 …) | [**Zeyvola-0.2.3-macos-arm64.dmg**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-macos-arm64.dmg) |
+| Mac with an Intel processor | [**Zeyvola-0.2.3-macos-x64.dmg**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-macos-x64.dmg) |
+| Windows 10 / 11 (64-bit) | [**Zeyvola-0.2.3-windows-x64.zip**](https://github.com/YildizDikme/zeyvola-screen-recorder/releases/download/v0.2.3/Zeyvola-0.2.3-windows-x64.zip) |
 
 Which Mac? Apple menu › **About This Mac**: "Chip: Apple M…" → Apple silicon, "Processor: … Intel …" → Intel. · *Hangi Mac? Apple menüsü › **Bu Mac Hakkında**: "Çip: Apple M…" → Apple Silicon, "İşlemci: … Intel …" → Intel.*
 
@@ -77,7 +77,7 @@ All files, checksums and the FFmpeg source package: [Releases](https://github.co
 
 Also on the timeline: trim, split, add videos (MP4, MOV, WebM), markers during recording, pause and resume, camera moves over time, themes and backgrounds, undo and redo.
 
-### What's in 0.2.2
+### What's in 0.2.3
 - **macOS** (Apple silicon and Intel), macOS 13 Ventura or later. Recording uses Zeyvola's macOS recording helper: system audio goes to its own track and the pointer is kept out of the video. The Intel package passed all of the app's own tests under Rosetta 2 on an Apple silicon Mac; it has not been tried on Intel hardware yet.
 - **Windows 10 / 11** (64-bit). The automated tests passed on GitHub's Windows machine, and the app has been installed and used for recording on a real Windows PC. It has not been tried on every kind of hardware. On Windows, recording goes through the browser engine: system audio can be recorded and the pointer is part of the video.
 
@@ -284,7 +284,7 @@ Bug reports and suggestions are welcome as [Issues](https://github.com/YildizDik
 
 Zaman çizelgesinde ayrıca: kesme, bölme, video ekleme (MP4, MOV, WebM), kayıt sırasında işaret koyma, duraklatma ve devam, zaman içinde kamera hareketi, temalar ve arka planlar, geri al ve yinele.
 
-### 0.2.2'de neler var
+### 0.2.3'te neler var
 - **macOS** (Apple Silicon ve Intel), macOS 13 Ventura ve sonrası. Kayıt, Zeyvola'nın macOS kayıt yardımcısıyla yapılır: sistem sesi ayrı bir ize, imleç videodan ayrı kaydedilir. Intel paketi bir Apple Silicon Mac'te Rosetta 2 altında uygulamanın kendi testlerinin tamamından geçti; Intel donanımında henüz denenmedi.
 - **Windows 10 / 11** (64 bit). Otomatik testler GitHub'ın Windows makinesinde geçti; uygulama gerçek bir Windows bilgisayarda kurulup kayıt yapılarak denendi. Her donanımda denenmedi. Windows'ta kayıt tarayıcı motoru üzerinden yapılır: sistem sesi kaydedilebilir, imleç videoya gömülür.
 
