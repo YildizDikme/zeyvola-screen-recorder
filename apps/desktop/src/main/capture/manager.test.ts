@@ -35,7 +35,7 @@ afterEach(async () => {
   for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true }); // the test's own temp folders
 });
 
-async function setup(opts: { diskFree?: () => Promise<number>; sleep?: (ms: number) => Promise<void> } = {}) {
+async function setup(opts: { diskFree?: () => Promise<number>; sleep?: (ms: number) => Promise<void>; windowOpen?: (sourceId: string) => Promise<boolean> } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'zeyvola-manager-test-'));
   roots.push(root);
   const store = new ProjectStore(root);
@@ -54,6 +54,7 @@ async function setup(opts: { diskFree?: () => Promise<number>; sleep?: (ms: numb
     // The countdown's second passes at once, but still as a separate turn of the event loop, like a timer.
     sleep: opts.sleep ?? (() => new Promise<void>((r) => setImmediate(r))),
     diskFree: opts.diskFree ?? (async () => 100 * 1024 ** 3),
+    ...(opts.windowOpen ? { windowOpen: opts.windowOpen } : {}),
   });
   managers.push(m);
   const phases: CaptureState['phase'][] = [];
@@ -265,6 +266,77 @@ describe('CaptureManager: failures', () => {
     expect(t.finished).toHaveLength(1);
     // The editor opens with the saved recording and says why it stopped.
     expect(t.finished[0]!.notice).toBe('Ekran kaydı durduruldu; o ana kadar kaydedilenler saklanıyor.');
+  });
+
+  // Usage test, 2026-12-10: closing the recorded window ended the recording (saved properly) and
+  // nothing said why.
+  describe('a window recording that the system ends', () => {
+    const windowConfig = () => config({ target: { kind: 'window', sourceId: 'window:4242:0', label: 'Notlar' } });
+    const stopped = new Error('Ekran kaydı macOS tarafından durduruldu; o ana kadar kaydedilenler saklanıyor.');
+
+    it('because the window was closed: saved, and the editor says the window was closed', async () => {
+      const asked: string[] = [];
+      const t = await setup({ windowOpen: async (id) => { asked.push(id); return false; } });
+      await t.m.start(windowConfig());
+      t.web.emit('interrupted', stopped);
+      await phase(t.m, 'idle');
+      expect(asked).toEqual(['window:4242:0']);
+      expect(t.finished).toHaveLength(1);
+      expect(t.finished[0]!.notice).toBe('Kaydedilen pencere kapandığı için kayıt durduruldu.');
+      expect(Object.keys((await t.store.read(t.finished[0]!.projectId)).recordings)).toEqual([t.finished[0]!.recordingId]);
+    });
+
+    it('with the window still open (the list was asked): the system\'s own reason', async () => {
+      const asked: string[] = [];
+      const t = await setup({ windowOpen: async (id) => { asked.push(id); return true; } });
+      await t.m.start(windowConfig());
+      t.web.emit('interrupted', stopped);
+      await phase(t.m, 'idle');
+      expect(asked).toEqual(['window:4242:0']);
+      expect(t.finished[0]!.notice).toBe(stopped.message);
+    });
+
+    it('when the window list does not answer: the system\'s own reason, and the recording is still saved', async () => {
+      const asked: string[] = [];
+      const t = await setup({ windowOpen: async (id) => { asked.push(id); throw new Error('liste alınamadı'); } });
+      await t.m.start(windowConfig());
+      t.web.emit('interrupted', stopped);
+      await phase(t.m, 'idle');
+      expect(asked).toEqual(['window:4242:0']);
+      expect(t.finished).toHaveLength(1);
+      expect(t.finished[0]!.notice).toBe(stopped.message);
+    });
+
+    it('only a window recording asks about windows; a display recording never does', async () => {
+      const asked: string[] = [];
+      const windowOpen = async (id: string) => { asked.push(id); return false; };
+      const display = await setup({ windowOpen });
+      await display.m.start(config());
+      display.web.emit('interrupted', stopped);
+      await phase(display.m, 'idle');
+      expect(asked).toEqual([]);
+      expect(display.finished[0]!.notice).toBe(stopped.message);
+
+      const win = await setup({ windowOpen });
+      await win.m.start(windowConfig());
+      win.web.emit('interrupted', stopped);
+      await phase(win.m, 'idle');
+      expect(asked).toEqual(['window:4242:0']);
+    });
+
+    it('Finish pressed while the window list is read: saved once, without the notice', async () => {
+      const list = deferred<boolean>();
+      const t = await setup({ windowOpen: () => list.promise });
+      await t.m.start(windowConfig());
+      t.web.emit('interrupted', stopped);
+      const r = await t.m.stop();
+      list.resolve(false);
+      await new Promise((res) => setImmediate(res));
+      expect(r).not.toBeNull();
+      expect(t.finished).toEqual([r]);
+      expect(r!.notice).toBeUndefined();
+      expect(t.m.state.phase).toBe('idle');
+    });
   });
 
   it('low disk space stops the recording safely and keeps it', async () => {

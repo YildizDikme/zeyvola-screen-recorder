@@ -32,6 +32,10 @@ const VALID: Record<Channel, unknown> = {
   'export:end': { exportId: 'exp_12345678' },
   'shell:showItem': { path: '/Users/test/Movies/Ders 1.mp4' },
   'settings:set': { language: 'en' },
+  'settings:setRecordingSetup': {
+    kind: 'window', displayId: '2', cameraOn: false, cameraId: 'cam-1', cameraLabel: 'FaceTime HD Camera',
+    micOn: true, micId: null, micLabel: null, systemAudio: false, fps: 30, quality: 'standard', countdown: 0,
+  },
   'media:importVideo': { id: PRJ, token: `pick_${'c'.repeat(16)}` },
   'media:discardImport': { id: PRJ, recordingId: `imp_${'d'.repeat(12)}` },
   'capture:dismissRecovery': { recordingId: 'rec_abcdefgh' },

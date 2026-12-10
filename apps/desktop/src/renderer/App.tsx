@@ -20,6 +20,25 @@ function formatElapsed(ms: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * Deleting the running recording, apart from Finish and only after a yes (usage test, 2026-12-10:
+ * a cancel next to Finish threw the recording away at once). The recording goes on meanwhile.
+ */
+function DiscardRecording({ live }: { live: boolean }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { if (!live) setAsking(false); }, [live]);
+  if (!asking || !live) {
+    return <div className="discard-row"><Button variant="ghost" size="sm" icon="trash" onClick={() => setAsking(true)} disabled={!live}>{t("Kaydı sil")}</Button></div>;
+  }
+  return (
+    <div className="discard-row discard-confirm" role="alertdialog" aria-label={t("Kaydı sil?")}>
+      <span><strong>{t("Kaydı sil?")}</strong> {t("Bu geri alınamaz.")}</span>
+      <Button size="sm" onClick={() => setAsking(false)}>{t("Kayda devam et")}</Button>
+      <Button variant="danger" size="sm" icon="trash" onClick={() => { setAsking(false); void api.cancelCapture(); }}>{t("Sil")}</Button>
+    </div>
+  );
+}
+
 export function App() {
   useLang(); // re-render the whole tree when the language changes
   const [route, setRoute] = useState<Route>({ name: 'home' });
@@ -112,8 +131,8 @@ export function App() {
               {capture.phase === 'recording' && <Button icon="pause" onClick={() => void api.pauseCapture()}>{t("Duraklat")}</Button>}
               {capture.phase === 'paused' && <Button icon="play" onClick={() => void api.resumeCapture()}>{t("Devam et")}</Button>}
               <Button variant="record" icon="stop" onClick={() => void api.stopCapture()} disabled={capture.phase === 'finishing'}>{t("Bitir")}</Button>
-              <Button variant="ghost" onClick={() => void api.cancelCapture()} disabled={capture.phase === 'finishing'}>{t("İptal")}</Button>
             </div>
+            <DiscardRecording live={capture.phase === 'recording' || capture.phase === 'paused'} />
             {capture.message && <p className="note is-warning">{capture.message}</p>}
           </div>
         ) : route.name === 'new' ? (

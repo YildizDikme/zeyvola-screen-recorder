@@ -41,7 +41,7 @@ Tıklama senaryosu, desende sarı çerçeveli hedefe sırayla tıklanmasını be
 
 ## Uygulama akışları
 
-`app-flows.mjs`, gerçek uygulamayı (geliştirme paketi, gerçek kayıt yardımcısı) bir kullanıcı gibi sürer ve bir kayıt kötü bittiğinde geriye ne kaldığına bakar. Senaryolar 2026-12-10 kullanım testinde bulunan hatalardan gelir:
+`app-flows.mjs`, gerçek uygulamayı (geliştirme paketi, gerçek kayıt yardımcısı) bir kullanıcı gibi sürer; bir kayıt kötü bittiğinde geriye ne kaldığına, kayıt kurulumuna ve kayıt sırasındaki ekranlara bakar. Senaryolar 2026-12-10 kullanım testinde bulunan hatalardan gelir:
 
 | Ad | Ne denetler |
 |---|---|
@@ -49,6 +49,9 @@ Tıklama senaryosu, desende sarı çerçeveli hedefe sırayla tıklanmasını be
 | `iptal` | İptal edilen kaydın dosyaları ve onun için açılan proje diskte kalmaz |
 | `erken-bitir` | Kayıt hazırlanırken Bitir: sade Türkçe bildirim, proje kalmaz |
 | `cok-kisa` | Kayıt başlar başlamaz ve 0,2 sn sonra Bitir: ya ekran görüntüsüyle kaydedilir ya "Kayıt çok kısaydı; kaydedilmedi." denir; hata ve boş proje yok |
+| `kurulum` | Kurulum ekranı son seçimlerle açılır (yeniden girince ve uygulama yeniden açılınca da); artık bağlı olmayan ekran ya da kamera yerine sessizce varsayılan gelir; pencere kaydında pencere seçilmeden "Kaydı başlat" çalışmaz ve "Bir pencere seçin" der; düğme 1400×860'ta ve en küçük pencerede kaydırmadan görünür. Chromium'un sahte kamera ve mikrofonu kullanılır, gerçek cihaz açılmaz |
+| `iptal-onay` | Kayıt göstergesinde "Kaydı sil" Bitir'den uzakta ve önce sorar; soru açıkken kayıt sürer; "Kayda devam et" kaydı korur, "Sil" dosyaları ve projeyi siler. Ana penceredeki kayıt ekranı da aynı soruyu sorar |
+| `pencere-kapandi` | Kaydedilen ikinci bir sınama penceresi kapatılır: kayıt kaydedilir ve düzenleyici "Kaydedilen pencere kapandığı için kayıt durduruldu." der |
 
 ```bash
 pnpm --filter @zeyvola/desktop build

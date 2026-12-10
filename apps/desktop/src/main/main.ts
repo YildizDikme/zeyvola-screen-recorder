@@ -25,7 +25,7 @@ import { appIcon, circleIcon } from './png';
 import { shortcutLabel } from '../shared/shortcut-label';
 import { suiteFromArgv } from '../shared/test-suite';
 import { TEST_WINDOW, testWindowUrl } from '../shared/test-window';
-import { getLastExportFolder, loadSettings, onSettingsChanged, setLastExportFolder, settingsInfo, tm, updateSettings } from './settings';
+import { getLastExportFolder, getRecordingSetup, loadSettings, onSettingsChanged, setLastExportFolder, setRecordingSetup, settingsInfo, tm, updateSettings } from './settings';
 import { ProjectStore } from './projects';
 import { RunLog } from './run-log';
 import { reportStartupFailure, watchRunLog } from './run-log-hooks';
@@ -414,6 +414,9 @@ function registerIpc(): void {
     if (error) throw new Error(tm("Lisans dosyası açılamadı: {msg}", { msg: error }));
   });
   handle('settings:set', ({ language }) => updateSettings({ language }));
+  // The recording setup screen starts from its last choices (Settings keeps them next to the language).
+  handleNoArgs('settings:recordingSetup', () => getRecordingSetup());
+  handle('settings:setRecordingSetup', (setup) => setRecordingSetup(setup));
   // The folder of the run log (Settings › Storage and privacy), for sending it along with a problem report.
   handleNoArgs('logs:reveal', async () => {
     if (!runLog) return;
