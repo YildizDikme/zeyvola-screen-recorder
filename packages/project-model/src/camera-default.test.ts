@@ -61,6 +61,18 @@ describe('kamera baloncuğunun varsayılanı', () => {
     expect(r.x).toBeCloseTo(860 - 37.8, 6);
   });
 
+  it('yeni projede kamera aynalanmıyor, kaydedilen dosyadaki gibi görünüyor', () => {
+    expect(createProject('Deneme').style.camera.mirror).toBe(false);
+    const p = createProject('Deneme');
+    for (const v of p.variants) expect(resolveCamera(resolvedBaseCamera(p, v), 16 / 9).mirror, v.name).toBe(false);
+  });
+
+  it('aynayla kaydedilmiş eski proje aynalı açılıyor', () => {
+    const p = createProject('Eski');
+    p.style.camera = { ...p.style.camera, mirror: true };
+    expect(parseProject(JSON.parse(serializeProject(p))).style.camera.mirror).toBe(true);
+  });
+
   it('daireyle kaydedilmiş eski proje daire olarak açılıyor', () => {
     const p = createProject('Eski');
     p.style.camera = { ...p.style.camera, shape: 'circle', size: 0.27, cornerRadius: 0.22 };

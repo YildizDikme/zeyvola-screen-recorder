@@ -38,7 +38,8 @@ export function defaultCameraLayout(): CameraLayout {
     cornerRadius: 0.1,
     border: { width: 0, color: '#FFFFFF' },
     shadow: { opacity: 0.35, blur: 28 },
-    mirror: true,
+    // As others see you (like the recorded file); "Ayna görüntüsü" in the Camera tab flips it.
+    mirror: false,
     zoom: 1,
   };
 }
