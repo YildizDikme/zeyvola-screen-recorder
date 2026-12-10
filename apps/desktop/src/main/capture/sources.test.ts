@@ -32,7 +32,7 @@ describe('findMatchingSource: the picked source or nothing', () => {
   });
 
   it('macOS: an unplugged display or a closed window gives nothing, whatever else is listed', () => {
-    const list = [src('screen:1:0', 'Built-in Retina Display', '1'), src('window:8812:0', 'Safari'), src('window:8813:0', 'Safari')];
+    const list = [src('screen:1:0', 'Built-in Retina Display', '1'), src('window:8812:0', 'Notlar'), src('window:8813:0', 'Notlar')];
     expect(findMatchingSource(list, pick('display', 'screen:69733382:0', '69733382'))).toBeUndefined();
     expect(findMatchingSource(list, pick('window', 'window:8800:0'))).toBeUndefined();
   });
