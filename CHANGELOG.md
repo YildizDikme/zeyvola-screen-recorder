@@ -4,6 +4,11 @@ Bu dosya Zeyvola'nın sürümlerindeki önemli değişiklikleri listeler.
 
 *This file lists notable changes in each Zeyvola release.*
 
+## 0.2.2 — 2026-12-10
+
+### Güvenlik / Security
+- Electron 44.8.0'dan 44.12.2'ye güncellendi; Chromium'un güvenlik düzeltmeleri de bu sürümle geliyor. Electron'un ele geçirilen bazı sertifikalarla ilgili uyarısı (GHSA-jr5w-w6x2-84p9) Zeyvola'yı etkilemiyordu, çünkü uygulama hiçbir ağ bağlantısı kurmuyor; güncelleme önlem amaçlı. FFmpeg'in LGPL kaynak paketi yeni sürüm için yeniden üretildi. *Electron updated from 44.8.0 to 44.12.2, which also brings Chromium's security fixes. Electron's advisory about compromised certificates (GHSA-jr5w-w6x2-84p9) did not affect Zeyvola, since the app makes no network connections; the update is a precaution. The FFmpeg LGPL source bundle was regenerated for the new version.*
+
 ## 0.2.1 — 2026-12-10
 
 ### Düzeltmeler / Fixes
