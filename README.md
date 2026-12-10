@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/f80cad85-34a2-441c-b2fb-353ecb1f1e5b
+
 <p align="center">
   <img src="docs/readme/banner.svg" width="100%" alt="Zeyvola — Record once: zoom, frame and hide afterwards.">
 </p>
