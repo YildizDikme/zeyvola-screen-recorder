@@ -3,7 +3,7 @@ import { readdir, readFile, rm, statfs } from 'node:fs/promises';
 import { join } from 'node:path';
 import { desktopCapturer, screen, type BrowserWindow } from 'electron';
 import { newId, type Rect, type Recording } from '@zeyvola/project-model';
-import type { BackendInfo, CaptureConfig, CaptureResult, CaptureState, RecoveryNotice, SourceInfo } from '@zeyvola/protocol';
+import type { BackendInfo, CaptureConfig, CaptureResult, CaptureState, CaptureTarget, RecoveryNotice, SourceInfo } from '@zeyvola/protocol';
 import { msToTicks } from '@zeyvola/timing';
 import { localeOf } from '../../shared/i18n';
 import type { ProjectStore } from '../projects';
@@ -12,7 +12,7 @@ import type { ProbedFile } from './helper-client';
 import { NativeMacBackend } from './native-macos';
 import { parseSessionLog, recoverAbandoned, recoverFolder, SESSION_FILE, type FolderResult, type ProjectEntry, type RecoveryDeps } from './recovery';
 import { RecorderCrash, type CaptureBackend } from './types';
-import { listingGroups } from './sources';
+import { isPortalSourceId, listingGroups, lookupTypes } from './sources';
 import { WebCaptureBackend } from './web-backend';
 import { probeWebmFolder } from './webm-probe';
 
@@ -29,10 +29,12 @@ export interface ManagerDeps {
   backends?: { web?: WebCaptureBackend; native?: NativeMacBackend };
   sleep?: (ms: number) => Promise<void>;
   diskFree?: (dir: string) => Promise<number>;
+  /** Whether the window a source id names is still open (tests: a stand-in for the system's window list). */
+  windowOpen?: (sourceId: string) => Promise<boolean>;
 }
 
 /** `newProject`: the session made the project (rather than recording into one the user chose). */
-type Session = { projectId: string; recordingId: string; outDir: string; startedAt: number; newProject: boolean };
+type Session = { projectId: string; recordingId: string; outDir: string; startedAt: number; newProject: boolean; target: CaptureTarget };
 /** What a session that ends up keeping nothing has written so far (see discard). */
 type Leftovers = { projectId: string; outDir: string | null; newProject: boolean };
 
@@ -157,7 +159,7 @@ export class CaptureManager extends EventEmitter {
       const targetBounds = t.kind === 'region' && t.region
         ? { x: displayBounds.x + t.region.x, y: displayBounds.y + t.region.y, w: t.region.w, h: t.region.h }
         : displayBounds;
-      this.session = { projectId, recordingId, outDir, startedAt: Date.now(), newProject: made.newProject };
+      this.session = { projectId, recordingId, outDir, startedAt: Date.now(), newProject: made.newProject, target: t };
 
       const args = { config, outDir, recordingId, targetBounds, displayBounds, scaleFactor: display.scaleFactor };
       this.deps.showHud(displayBounds);
@@ -428,11 +430,37 @@ export class CaptureManager extends EventEmitter {
     this.emit('recoveries', this.recoveryNotices());
   }
 
-  /** The system ended the capture: save what was recorded and say why it stopped. */
+  /**
+   * The system ended the capture: save what was recorded and say why it stopped. For a window, the
+   * usual reason is that it was closed; the system only says the capture ended, so the window list
+   * tells (usage test, 2026-12-10: a window recording stopped by itself and nothing said why).
+   */
   private interrupted(e: Error): void {
-    if (this.state.phase !== 'recording' && this.state.phase !== 'paused') return;
-    this.notice = e.message;
-    void this.stop();
+    const running = () => this.state.phase === 'recording' || this.state.phase === 'paused';
+    if (!running()) return;
+    const session = this.session;
+    void (async () => {
+      let notice = e.message;
+      if (session?.target.kind === 'window' && !(await this.windowOpen(session.target.sourceId))) {
+        notice = tm("Kaydedilen pencere kapandığı için kayıt durduruldu.");
+      }
+      // Finished or cancelled meanwhile, or another session already: nothing to stop here.
+      if (!running() || this.session !== session) return;
+      this.notice = notice;
+      await this.stop();
+    })();
+  }
+
+  /** Whether a window is still open; true when the system does not answer in time (the reason stays unknown). */
+  private async windowOpen(sourceId: string): Promise<boolean> {
+    const check = this.deps.windowOpen ?? windowListed;
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<boolean>((r) => { timer = setTimeout(() => r(true), 3000); });
+    try {
+      return await Promise.race([check(sourceId).catch(() => true), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private fail(e: Error): void {
@@ -447,6 +475,18 @@ export class CaptureManager extends EventEmitter {
 }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Whether the system still lists the window (no pictures are made for the answer). Where windows are
+ * listed only through the desktop portal's dialog (Linux under Wayland, see sources.ts), asking would
+ * open that dialog: nothing is asked, and the system's own reason is shown.
+ */
+async function windowListed(sourceId: string): Promise<boolean> {
+  const types = lookupTypes('window');
+  if (!types.length || isPortalSourceId(sourceId)) return true;
+  const windows = await desktopCapturer.getSources({ types, thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false });
+  return windows.some((w) => w.id === sourceId);
+}
 
 async function freeBytes(dir: string): Promise<number> {
   const s = await statfs(dir);

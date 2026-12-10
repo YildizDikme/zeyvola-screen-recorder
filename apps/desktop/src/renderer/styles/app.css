@@ -199,6 +199,16 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 .source-name { display: flex; align-items: center; gap: 7px; font-size: var(--fs-12); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 4px 2px; }
 .app-icon { width: 16px; height: 16px; }
 .nr-side { display: grid; gap: 12px; position: sticky; top: 0; }
+/* "Kaydı başlat" stays in view at the bottom of the window while the cards above scroll under it. */
+/* Painted with the window's own background (fixed to the window, so it lines up with it) and faded
+   in at the top: seamless at rest, and the cards scrolling under it disappear softly. */
+.nr-start {
+  position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; padding: 14px 0 16px;
+  background: var(--app-glow), var(--bg-app); background-attachment: fixed;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 14px); mask-image: linear-gradient(180deg, transparent, #000 14px);
+}
+.nr-start .note { margin: 0; }
+.nr-start > p { margin: 0; }
 .nr-card { padding: 12px 14px; border-radius: var(--r-lg); background: var(--surface-1); border: 1px solid var(--line-soft); display: grid; gap: 8px; }
 .nr-card > header { display: flex; align-items: center; gap: 8px; }
 .nr-card > header strong { flex: 1; }
@@ -227,6 +237,8 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01e
 .region-hint { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text); font-size: var(--fs-15); text-shadow: 0 1px 8px rgba(0,0,0,0.6); pointer-events: none; }
 .recording-live { height: 100%; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; }
 .recording-live h1 { font-size: var(--fs-24); }
+.discard-row { margin-top: 28px; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; }
+.discard-confirm { padding: 6px 6px 6px 14px; border-radius: var(--r-lg); border: 1px solid rgba(255, 60, 51, 0.35); background: rgba(255, 60, 51, 0.06); font-size: var(--fs-13); }
 .live-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--record); box-shadow: 0 0 0 0 rgba(255, 60, 51, 0.6); animation: pulse 1.6s var(--ease) infinite; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 16px rgba(255, 60, 51, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 60, 51, 0); } }
 

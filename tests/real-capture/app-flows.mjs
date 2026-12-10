@@ -7,6 +7,14 @@
 //   erken-bitir Finish while the recording is still being prepared: a plain notice, no project
 //   cok-kisa    Finish 0.2 s into the recording: a saved recording or a plain "too short" notice;
 //               never a helper error, never an empty project
+// and the setup and recording screens (usage test, same day; each failed then too):
+//   kurulum         the setup screen starts from the last choices, also after a restart, and passes
+//                   over a display or camera that is gone; a window must be picked before "Kaydı
+//                   başlat" works; that button is in view without scrolling (1400×860 and the smallest
+//                   window). Uses Chromium's stand-in camera and microphone: no real device is opened.
+//   iptal-onay      deleting the running recording asks first, away from Finish; the recording goes on
+//                   until the answer
+//   pencere-kapandi closing the recorded window saves the recording and the editor says why it stopped
 //
 //   node tests/real-capture/app-flows.mjs [--only cokme,iptal,…] [--bundle <app>] [--keep]
 //
@@ -29,7 +37,7 @@ const root = resolve(here, '..', '..');
 const appDir = join(root, 'apps', 'desktop');
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : fallback; };
-const ALL = ['cokme', 'iptal', 'erken-bitir', 'cok-kisa'];
+const ALL = ['cokme', 'iptal', 'erken-bitir', 'cok-kisa', 'kurulum', 'iptal-onay', 'pencere-kapandi'];
 const only = opt('--only', null)?.split(',') ?? ALL;
 const keep = argv.includes('--keep');
 const bundle = opt('--bundle', join(appDir, '.dev-app', 'Zeyvola Geliştirme.app'));
@@ -58,14 +66,15 @@ const helperPids = () => processes().filter((p) => p.cmd.startsWith(helper)).map
 const freePort = () => new Promise((res) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
 
 /** A still window with synthetic content to record; returns its capture source id. */
-async function openTestWindow(work) {
-  const dir = join(work, 'test-window');
+async function openTestWindow(work, { folder = 'test-window', title = 'Sınama penceresi', x = 80, color = '#226a4a' } = {}) {
+  const dir = join(work, folder);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'zeyvola-sinama-penceresi', private: true, main: 'main.cjs' }));
+  const page = `<title>${title}</title><body style="margin:0;background:${color};color:#fff;font:40px sans-serif;display:grid;place-items:center;height:100vh">${title}</body>`;
   writeFileSync(join(dir, 'main.cjs'), `const { app, BrowserWindow } = require('electron');
 app.whenReady().then(() => {
-  const w = new BrowserWindow({ width: 520, height: 360, x: 80, y: 120, title: 'Sınama penceresi', backgroundColor: '#226a4a' });
-  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<title>Sınama penceresi</title><body style="margin:0;background:#226a4a;color:#fff;font:40px sans-serif;display:grid;place-items:center;height:100vh">Sınama penceresi</body>'));
+  const w = new BrowserWindow({ width: 520, height: 360, x: ${x}, y: 120, title: ${JSON.stringify(title)}, backgroundColor: ${JSON.stringify(color)} });
+  w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(${JSON.stringify(page)}));
   w.webContents.once('did-finish-load', () => process.stdout.write(w.getMediaSourceId() + '\\n'));
 });
 `);
@@ -80,10 +89,11 @@ app.whenReady().then(() => {
   return { id, close: () => child.kill() };
 }
 
-async function launch(home, label) {
+/** `args`: more switches for the app (Chromium's own too). */
+async function launch(home, label, args = []) {
   const port = await freePort();
   execFileSync('open', ['-n', bundle, '--env', `ZEYVOLA_TEST_HOME=${home}`, '--stdout', join(home, `${label}.out`), '--stderr', join(home, `${label}.err`),
-    '--args', appDir, `--remote-debugging-port=${port}`]);
+    '--args', appDir, `--remote-debugging-port=${port}`, ...args]);
   for (let i = 0; i < 150; i++) {
     await sleep(200);
     try {
@@ -109,9 +119,87 @@ async function devtools(url) {
     if (m.result?.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description ?? 'evaluate failed');
     return m.result?.result?.value;
   };
+  /** A DevTools command (emulating a window size, for one). */
+  const send = async (method, params = {}) => {
+    const id = ++n;
+    const reply = new Promise((r) => pending.set(id, r));
+    ws.send(JSON.stringify({ id, method, params }));
+    const m = await reply;
+    if (m.error) throw new Error(`${method}: ${m.error.message}`);
+    return m.result;
+  };
   // The renderer's bridge gives errors without the IPC prefix, as the interface shows them.
   const invoke = (channel, payload) => evaluate(`window.zeyvola.invoke(${JSON.stringify(channel)}, ${JSON.stringify(payload ?? null)})`);
-  return { evaluate, invoke, close: () => ws.close() };
+  return { evaluate, invoke, send, close: () => ws.close() };
+}
+
+/** Another page of the running app (the recording controls, hud.html), once it is open. */
+async function pageOf(app, pattern, ms = 10_000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const list = await (await fetch(`http://127.0.0.1:${app.port}/json/list`)).json();
+    const page = list.find((t) => t.type === 'page' && pattern.test(t.url));
+    if (page) return devtools(page.webSocketDebuggerUrl);
+    await sleep(200);
+  }
+  throw new Error(`no page ${pattern}`);
+}
+
+/**
+ * Helpers put into a page to find and press what a person sees: buttons by their text or name,
+ * options of a segmented control by the group's name. In the page as `window.__af`.
+ */
+const DOM_HELPERS = `(() => {
+  if (window.__af) return;
+  const all = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const text = (el) => (el?.textContent ?? '').trim();
+  const visible = (el) => !!el && el.getClientRects().length > 0;
+  const button = (name, root = document) => all('button', root).find((b) => visible(b) && (text(b) === name || b.getAttribute('aria-label') === name)) ?? null;
+  const group = (name) => all('[role="radiogroup"]').find((g) => g.getAttribute('aria-label') === name) ?? null;
+  const option = (g, name) => all('[role="radio"]', group(g) ?? document.createElement('div')).find((b) => text(b) === name) ?? null;
+  const checked = (g) => text(all('[role="radio"]', group(g) ?? document.createElement('div')).find((b) => b.getAttribute('aria-checked') === 'true')) || null;
+  const card = (title) => all('.nr-card').find((c) => text(c.querySelector('header strong')) === title) ?? null;
+  const until = async (fn, ms = 10000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } return null; };
+  window.__af = { all, text, visible, button, group, option, checked, card, until };
+})()`;
+
+/** What the recording setup screen shows, read from the page. */
+const SETUP_STATE = `(() => {
+  const { all, text, checked, card } = window.__af;
+  const start = document.querySelector('.new-recording .btn-record');
+  const device = (title) => {
+    const c = card(title);
+    const sw = c?.querySelector('input[role="switch"]');
+    const sel = c?.querySelector('select');
+    return { on: sw ? sw.checked : null, device: sel ? sel.selectedOptions[0]?.textContent ?? null : null, devices: sel ? [...sel.options].map((o) => o.textContent) : [] };
+  };
+  return {
+    kind: checked('Kayıt türü'), fps: checked('Kare hızı'), quality: checked('Kalite'), countdown: checked('Geri sayım'),
+    camera: device('Kamera'), mic: device('Mikrofon'),
+    systemAudio: card('Sistem sesi')?.querySelector('input[role="switch"]')?.checked ?? null,
+    sources: all('.source-card').map((c) => text(c.querySelector('.source-name'))),
+    selected: all('.source-card.is-on').map((c) => text(c.querySelector('.source-name'))),
+    regionScreen: document.querySelector('.region-picker select')?.selectedOptions[0]?.textContent ?? null,
+    start: start ? { text: text(start), disabled: start.disabled } : null,
+    error: text(document.querySelector('.new-recording .note.is-error')) || null,
+  };
+})()`;
+
+/** Opens the setup screen from the home screen ("Kayda başla") and waits for its sources. */
+async function openSetup(app) {
+  await app.evaluate(DOM_HELPERS);
+  const ok = await app.evaluate(`(async () => {
+    const { until } = window.__af;
+    const cta = await until(() => document.querySelector('.record-cta'));
+    if (!cta) return 'no "Kayda başla"';
+    cta.click();
+    if (!(await until(() => document.querySelector('.new-recording .btn-record')))) return 'no setup screen';
+    if (!(await until(() => document.querySelector('.source-card, .region-picker')))) return 'no sources listed';
+    await new Promise((r) => setTimeout(r, 800)); // devices listed, the saved ones chosen
+    return 'ok';
+  })()`);
+  if (ok !== 'ok') throw new Error(`setup screen: ${ok}`);
+  return app.evaluate(SETUP_STATE);
 }
 
 async function quit(app) {
@@ -242,6 +330,182 @@ const scenarios = {
       }
       if (s.phase === 'error' || s.message) await app.invoke('capture:dismissError');
     }
+    await quit(app);
+  },
+
+  async kurulum() {
+    const home = newHome('kurulum');
+    // Chromium's stand-in devices (two cameras): the setup previews them, no real camera turns on.
+    const fake = ['--use-fake-device-for-media-stream=device-count=2'];
+    let app = await launch(home, 'ilk', fake);
+    let s = await openSetup(app);
+    check('kurulum', 'ilk açılış: varsayılanlar (ekran, kamera ve mikrofon açık, 60 fps, Yüksek, 3 sn)',
+      s.kind === 'Ekran' && s.camera.on && s.mic.on && s.fps === '60 fps' && s.quality === 'Yüksek' && s.countdown === '3 sn' && s.selected.length === 1, JSON.stringify(s));
+
+    // "Kaydı başlat" in view without scrolling, at the size of the usage test and the smallest window.
+    for (const [width, height] of [[1400, 860], [1080, 680]]) {
+      await app.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 0, mobile: false });
+      const v = await app.evaluate(`(async () => {
+        document.querySelector('.shell-main').scrollTop = 0;
+        await new Promise((r) => setTimeout(r, 400));
+        const b = document.querySelector('.new-recording .btn-record');
+        const r = b.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: innerWidth, h: innerHeight, onTop: !!hit && b.contains(hit) };
+      })()`);
+      check('kurulum', `"Kaydı başlat" ${width}×${height} pencerede kaydırmadan görünür`, v.w === width && v.top >= 0 && v.bottom <= v.h && v.onTop,
+        `düğme ${v.top}–${v.bottom}, pencere ${v.w}×${v.h}${v.onTop ? '' : ', üstünde başka bir şey var'}`);
+    }
+    await app.send('Emulation.clearDeviceMetricsOverride');
+
+    // A window has to be picked: none is selected for the person, and the button says what is missing.
+    await app.evaluate(`window.__af.option('Kayıt türü', 'Pencere').click()`);
+    s = await app.evaluate(`(async () => { await window.__af.until(() => document.querySelector('.source-card')); await new Promise((r) => setTimeout(r, 300)); return ${SETUP_STATE}; })()`);
+    check('kurulum', 'pencere kaynağında hiçbir pencere kendiliğinden seçilmez', s.kind === 'Pencere' && s.sources.includes('Sınama penceresi') && s.selected.length === 0,
+      `seçili: ${s.selected.join(', ') || 'yok'}; listede: ${s.sources.join(', ')}`);
+    check('kurulum', 'pencere seçilmeden "Kaydı başlat" çalışmaz ve "Bir pencere seçin" der', s.start?.disabled === true && s.start?.text === 'Bir pencere seçin', JSON.stringify(s.start));
+    s = await app.evaluate(`(async () => {
+      const { all, text } = window.__af;
+      all('.source-card').find((c) => text(c.querySelector('.source-name')) === 'Sınama penceresi').click();
+      await new Promise((r) => setTimeout(r, 300));
+      return ${SETUP_STATE};
+    })()`);
+    check('kurulum', 'pencere seçilince "Kaydı başlat" çalışır', s.selected.join() === 'Sınama penceresi' && s.start?.disabled === false && s.start?.text === 'Kaydı başlat', JSON.stringify(s.start));
+
+    // Choices that differ from every default.
+    const chosen = await app.evaluate(`(async () => {
+      const { option, card } = window.__af;
+      option('Kare hızı', '30 fps').click();
+      option('Kalite', 'Standart').click();
+      option('Geri sayım', 'Yok').click();
+      const sys = card('Sistem sesi').querySelector('input[role="switch"]');
+      if (!sys.disabled && sys.checked) sys.click();
+      const cam = card('Kamera').querySelector('select');
+      if (cam.options.length > 1) { cam.value = cam.options[1].value; cam.dispatchEvent(new Event('change', { bubbles: true })); }
+      card('Mikrofon').querySelector('input[role="switch"]').click();
+      await new Promise((r) => setTimeout(r, 800));
+      return ${SETUP_STATE};
+    })()`);
+    const same = (a, what) => {
+      const keys = ['kind', 'fps', 'quality', 'countdown', 'systemAudio'];
+      const diff = keys.filter((k) => a[k] !== chosen[k]);
+      if (a.camera.on !== chosen.camera.on || a.camera.device !== chosen.camera.device) diff.push(`kamera ${a.camera.on ? a.camera.device : 'kapalı'}`);
+      if (a.mic.on !== chosen.mic.on) diff.push(`mikrofon ${a.mic.on ? 'açık' : 'kapalı'}`);
+      check('kurulum', what, diff.length === 0 && chosen.camera.devices.length > 1, diff.length ? `farklı: ${diff.map((k) => `${k}=${JSON.stringify(a[k] ?? k)}`).join(', ')}` : `${a.kind}, ${a.fps}, ${a.quality}, geri sayım ${a.countdown}, sistem sesi ${a.systemAudio ? 'açık' : 'kapalı'}, kamera ${a.camera.device}, mikrofon ${a.mic.on ? 'açık' : 'kapalı'}`);
+    };
+    check('kurulum', 'seçimler yapıldı', chosen.fps === '30 fps' && chosen.quality === 'Standart' && chosen.countdown === 'Yok' && chosen.mic.on === false && chosen.camera.device === chosen.camera.devices[1],
+      JSON.stringify({ fps: chosen.fps, quality: chosen.quality, countdown: chosen.countdown, systemAudio: chosen.systemAudio, camera: chosen.camera, mic: chosen.mic.on }));
+
+    // Back to the projects and into a new recording again.
+    await app.evaluate(`window.__af.button('Geri').click()`);
+    s = await openSetup(app);
+    same(s, 'yeni kayda yeniden girince son seçimler geri gelir');
+    await quit(app);
+
+    // After a restart.
+    app = await launch(home, 'ikinci', fake);
+    s = await openSetup(app);
+    same(s, 'uygulama yeniden açılınca son seçimler geri gelir');
+    check('kurulum', 'yeniden açılınca da pencere kendiliğinden seçilmez', s.selected.length === 0 && s.start?.text === 'Bir pencere seçin', `seçili: ${s.selected.join(', ') || 'yok'}`);
+    const saved = JSON.parse(readFileSync(join(home, 'userData', 'settings.json'), 'utf8')).recordingSetup ?? {};
+    const keys = ['kind', 'displayId', 'cameraOn', 'cameraId', 'cameraLabel', 'micOn', 'micId', 'micLabel', 'systemAudio', 'fps', 'quality', 'countdown'];
+    check('kurulum', 'seçilen pencere ayarlara yazılmaz (yalnızca türü: pencere)', saved.kind === 'window' && Object.keys(saved).every((k) => keys.includes(k))
+      && !Object.values(saved).some((v) => typeof v === 'string' && (v.includes(testWindow.id) || v.includes('Sınama'))), JSON.stringify(saved));
+    await quit(app);
+
+    // A display and a camera that are not connected any more: the defaults, without an error.
+    const file = join(home, 'userData', 'settings.json');
+    const settings = JSON.parse(readFileSync(file, 'utf8'));
+    settings.recordingSetup = { ...settings.recordingSetup, kind: 'display', displayId: '999999', cameraOn: true, cameraId: 'takili-degil', cameraLabel: 'Takılı olmayan kamera' };
+    writeFileSync(file, JSON.stringify(settings));
+    app = await launch(home, 'ucuncu', fake);
+    s = await openSetup(app);
+    check('kurulum', 'artık bağlı olmayan ekran ve kamera yerine sessizce varsayılanlar', s.kind === 'Ekran' && s.selected.length === 1 && s.selected[0] === s.sources[0]
+      && s.camera.on && s.camera.device === s.camera.devices[0] && !s.error && s.start?.disabled === false && s.start?.text === 'Kaydı başlat',
+      `ekran ${s.selected.join(', ') || 'yok'} (ilk: ${s.sources[0]}), kamera ${s.camera.device} (ilk: ${s.camera.devices[0]}), hata ${s.error ?? 'yok'}`);
+    await quit(app);
+  },
+
+  async 'iptal-onay'() {
+    const home = newHome('iptal-onay');
+    const app = await launch(home, 'uygulama');
+    await app.invoke('capture:start', config('Silme onayı testi'));
+    await untilPhase(app, ['recording']);
+    const hud = await pageOf(app, /hud\.html/);
+    await hud.evaluate(DOM_HELPERS);
+    await hud.evaluate(`window.__af.until(() => window.__af.button('Bitir'))`);
+    // Away from Finish: at the other end of the controls, behind a divider.
+    const where = await hud.evaluate(`(() => {
+      const { button, all } = window.__af;
+      const del = button('Kaydı sil'), fin = button('Bitir');
+      if (!del || !fin) return { found: false, buttons: all('button').map((b) => b.getAttribute('aria-label') || b.title || b.textContent.trim()) };
+      const a = del.getBoundingClientRect(), b = fin.getBoundingClientRect();
+      const between = all('.hud > *').slice(all('.hud > *').indexOf(del) + 1, all('.hud > *').indexOf(fin));
+      return { found: true, gap: Math.round(b.left - a.right), divider: between.some((e) => e.classList.contains('sep')) };
+    })()`);
+    check('iptal-onay', 'kayıt göstergesinde "Kaydı sil" Bitir\'den ayrı (arada ayraç, en az 150 px)', where.found && where.gap >= 150 && where.divider, JSON.stringify(where));
+    if (!where.found) { hud.close(); await app.invoke('capture:cancel'); await quit(app); return; }
+
+    await hud.evaluate(`window.__af.button('Kaydı sil').click()`);
+    await sleep(1500);
+    let asked = await hud.evaluate(`document.querySelector('.hud').innerText.replace(/\\s+/g, ' ').trim()`);
+    let st = await app.invoke('capture:state');
+    check('iptal-onay', 'gösterge önce sorar: "Kaydı sil? Bu geri alınamaz."', /Kaydı sil\?/.test(asked) && /Bu geri alınamaz\./.test(asked), asked);
+    check('iptal-onay', 'soru açıkken kayıt sürer', st.phase === 'recording' && st.elapsedMs >= 1000, `${st.phase}, ${st.elapsedMs} ms`);
+    await hud.evaluate(`window.__af.button('Kayda devam et').click()`);
+    await sleep(300);
+    const back = await hud.evaluate(`!!window.__af.button('Bitir')`);
+    st = await app.invoke('capture:state');
+    check('iptal-onay', '"Kayda devam et" ile gösterge geri döner, kayıt sürer', back && st.phase === 'recording', st.phase);
+
+    // The recording screen in the main window asks the same.
+    await app.evaluate(DOM_HELPERS);
+    const main = await app.evaluate(`(async () => {
+      const { button, until } = window.__af;
+      const del = await until(() => button('Kaydı sil'));
+      if (!del) return { found: false };
+      del.click();
+      const confirm = await until(() => document.querySelector('.discard-confirm'));
+      const text = confirm ? confirm.innerText.replace(/\\s+/g, ' ').trim() : '';
+      button('Kayda devam et')?.click();
+      await new Promise((r) => setTimeout(r, 200));
+      return { found: true, text, closed: !document.querySelector('.discard-confirm') };
+    })()`);
+    st = await app.invoke('capture:state');
+    check('iptal-onay', 'ana penceredeki kayıt ekranı da önce sorar, kayıt sürer', main.found && /Kaydı sil\?/.test(main.text) && main.closed && st.phase === 'recording', `${JSON.stringify(main)}; ${st.phase}`);
+
+    const [folder] = projectFolders(home, 'Silme onayı testi');
+    await hud.evaluate(`window.__af.button('Kaydı sil').click()`);
+    await hud.evaluate(`window.__af.until(() => window.__af.button('Sil')).then((b) => b.click())`);
+    const s = await untilPhase(app, ['idle', 'error']);
+    hud.close();
+    check('iptal-onay', '"Sil" ile kayıt silinir: dosyaları ve onun için açılan proje kalmaz', s.phase === 'idle' && !!folder && !existsSync(join(home, 'projects', folder)) && !(await app.invoke('projects:list')).length,
+      `${s.phase}; klasör ${folder ?? 'yok'}`);
+    await quit(app);
+  },
+
+  async 'pencere-kapandi'() {
+    const home = newHome('pencere-kapandi');
+    const closing = await openTestWindow(work, { folder: 'kapanacak-pencere', title: 'Kapanacak pencere', x: 660, color: '#3a4a8a' });
+    const app = await launch(home, 'uygulama');
+    await app.invoke('capture:start', { ...config('Pencere kapanma testi'), target: { kind: 'window', sourceId: closing.id, label: 'Kapanacak pencere' } });
+    await untilPhase(app, ['recording']);
+    await sleep(2500);
+    closing.close();
+    const t0 = Date.now();
+    const s = await untilPhase(app, ['idle', 'error'], 20_000);
+    // The editor opens with the saved recording and says once why it stopped.
+    const toast = await app.evaluate(`(async () => {
+      for (let i = 0; i < 100; i++) {
+        const t = document.querySelector('.editor .toast');
+        if (t) return t.textContent.trim();
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return null;
+    })()`);
+    const project = (await app.invoke('projects:list')).find((p) => p.name === 'Pencere kapanma testi');
+    check('pencere-kapandi', 'pencere kapanınca kayıt kendiliğinden durdu ve kaydedildi', s.phase === 'idle' && project?.recordings === 1, `${s.phase} ${s.message ?? ''}; ${Date.now() - t0} ms sonra; ${project?.recordings ?? 'proje yok'} kayıt`);
+    check('pencere-kapandi', 'düzenleyici nedenini söyler: "Kaydedilen pencere kapandığı için kayıt durduruldu."', toast === 'Kaydedilen pencere kapandığı için kayıt durduruldu.', toast ?? 'bildirim yok');
     await quit(app);
   },
 };
